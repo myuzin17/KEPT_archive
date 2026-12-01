@@ -341,7 +341,7 @@
     if (!list.length) {
       stage.innerHTML = S.records.length
         ? `<div class="empty"><h2>${state.q ? `‘${esc(state.q)}’와 맞는 기록이 없어요` : '조건에 맞는 기록이 없어요'}</h2><p>검색어를 줄이거나 필터를 지워 보세요. 다른 보관함 범위에 있을 수도 있어요.</p><button type="button" class="btn-line" data-act="clearAll">검색과 필터 지우기</button></div>`
-        : `<div class="empty"><h2>첫 기록을 보관해 보세요</h2><p>유튜브, 인스타그램, 웹 링크를 붙여 넣으면 바로 보관되고 요약은 뒤에서 만들어져요.</p><button type="button" class="btn-ink" data-act="openAdd">링크 추가</button></div>`;
+        : `<div class="empty"><h2>첫 기록을 보관해 보세요</h2><p>유튜브, 인스타그램, 웹 링크를 붙여 넣으면 바로 보관되고 요약은 뒤에서 만들어져요.</p><div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><button type="button" class="btn-ink" data-act="openAdd">링크 추가</button>${S.mode === 'live' ? '<button type="button" class="link" data-act="toDemo">예시 보관함 구경하기</button>' : ''}</div></div>`;
       return;
     }
     stage.innerHTML = VIEWS[state.view](list);
@@ -703,9 +703,8 @@
           pv.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(r.videoId)}?autoplay=1&rel=0" title="${esc(r.title)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>`;
           return;
         }
-        case 'login': return openLogin();
-        case 'closeLogin': return closeLogin();
-        case 'logout': S.signOut().finally(() => location.reload()); return;
+        case 'toDemo': store.set('kept-mode', 'demo'); location.reload(); return;
+        case 'toLive': store.del('kept-mode'); location.reload(); return;
         case 'export': return exportJson();
         case 'edit': state.editing = true; state.confirm = null; refreshDetail(); $('#dTitle').focus(); return;
         case 'editCancel': state.editing = false; return refreshDetail();
@@ -815,7 +814,6 @@
     }
     // 바깥 클릭으로 닫기
     if (!add.hidden && !t.closest('#add') && !t.closest('#addBtn')) closeAdd();
-    if (!$('#login').hidden && !t.closest('#login')) closeLogin();
     if (state.view === 'visual' && !t.closest('.pc')) { $$('.pc.sel').forEach(x => x.classList.remove('sel')); hideTip(); }
   });
 
@@ -916,7 +914,6 @@
       if (state.editing) { state.editing = false; return refreshDetail(); }
       if (!detail.hidden) return closeDetail();
       if (!add.hidden) { closeAdd(); return $('#addBtn').focus(); }
-      if (!$('#login').hidden) return closeLogin();
       if (!$('#fpanel').hidden) { closeFilters(); return $('#fbtn').focus(); }
       $$('.pc.sel').forEach(x => x.classList.remove('sel')); hideTip();
       return;
@@ -951,24 +948,7 @@
   });
   function setBarH() { document.documentElement.style.setProperty('--barH', $('.bar').offsetHeight + 'px'); }
 
-  /* ── 로그인, 내보내기 ─────────────────── */
-  const login = $('#login');
-  function openLogin() {
-    closeAdd(); login.hidden = false;
-    if (!reduce.matches) login.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: EASE });
-    $('#loginEmail').focus();
-  }
-  function closeLogin() { login.hidden = true; $('#loginHint').textContent = ''; }
-  $('#loginForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const email = $('#loginEmail').value.trim(), hint = $('#loginHint');
-    hint.className = 'hint';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { hint.textContent = '이메일 주소를 확인해 주세요.'; hint.classList.add('err'); return; }
-    const btn = $('#loginForm [type=submit]'); btn.disabled = true;
-    try { await AUTH.signIn(email); hint.textContent = '메일함에서 로그인 링크를 눌러 주세요. 링크를 누르면 이 페이지로 돌아와요.'; hint.classList.add('ok'); }
-    catch (err) { hint.textContent = /signups? not allowed|not found|Signups/i.test(err.message || '') ? '등록된 주소가 아니에요. 보관함 주인의 이메일로 로그인해 주세요.' : `로그인 링크를 보내지 못했어요. ${err.message || ''}`; hint.classList.add('err'); }
-    finally { btn.disabled = false; }
-  });
+  /* ── 내보내기, 모드 ─────────────────── */
   function exportJson() {
     const data = { exported_at: new Date().toISOString(), mode: S.mode, collections: S.collections, records: S.records.map(r => { const { _row, res, meta, ...rest } = r; return rest; }) };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -978,26 +958,36 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     toast(`기록 ${S.records.length}건을 내보냈어요.`);
   }
+  let liveProblem = '';
   function renderMode() {
     const live = S.mode === 'live';
     $('#modebar').hidden = live;
-    $('#modeLogin').hidden = !AUTH;
-    $('#footNote').textContent = live ? `${S.email}로 로그인했어요.` : '예시 기록으로 둘러보는 중이에요. 바꾼 내용은 이 브라우저에만 남아요.';
+    $('#modeText').textContent = liveProblem
+      ? `내 보관함을 열지 못해서 예시 보관함을 보여 드려요. (${liveProblem})`
+      : '예시 보관함을 구경하는 중이에요. 저장, 분석, 편집을 모두 해 볼 수 있고 바꾼 내용은 이 브라우저에만 남아요.';
+    $('#modeBack').hidden = !!liveProblem || !AUTH_OK;
+    $('#footNote').textContent = live
+      ? '이 브라우저에 연결된 내 보관함이에요. 브라우저 기록을 지우면 다시 열 수 없으니 가끔 JSON으로 내보내 두세요.'
+      : '예시 기록으로 구경하는 중이에요.';
     $('#reset').hidden = live;
-    $('#logout').hidden = !live;
-    $('#footLogin').hidden = live || !AUTH;
+    $('#footDemo').hidden = !live;
   }
+  let AUTH_OK = false;
 
   /* ── 시작 ───────────────────────────── */
   async function init() {
     setBarH();
     let cfg = {};
     try { const res = await fetch('/api/config', { cache: 'no-store' }); if (res.ok) cfg = await res.json(); } catch (e) { /* 정적 파일로 열면 설정이 없다 */ }
-    if (cfg.supabaseUrl) {
-      try {
-        AUTH = await createAuth(cfg);
-        AUTH.sb.auth.onAuthStateChange((ev) => { if ((ev === 'SIGNED_IN' && S && S.mode === 'demo') || (ev === 'SIGNED_OUT' && S && S.mode === 'live')) location.reload(); });
-      } catch (e) { console.error(e); AUTH = null; }
+    const wantDemo = store.get('kept-mode', null) === 'demo';
+    AUTH_OK = !!cfg.supabaseUrl;
+    if (cfg.supabaseUrl && !wantDemo) {
+      try { AUTH = await createAuth(cfg); }
+      catch (e) {
+        console.error(e);
+        AUTH = null;
+        liveProblem = /anonymous/i.test(e.message || '') ? 'Supabase에서 익명 로그인이 꺼져 있어요' : (e.message || '연결 오류');
+      }
     }
     S = AUTH && AUTH.session ? createLiveStore(AUTH) : createDemoStore();
     S.onChange = (r, fx) => {
@@ -1009,7 +999,7 @@
     try { await S.load(); }
     catch (e) {
       console.error(e);
-      stage.innerHTML = `<div class="empty"><h2>보관함을 불러오지 못했어요</h2><p>${esc(e.message || '')} Supabase에서 schema.sql을 실행했는지 확인해 주세요.</p><button type="button" class="btn-line" data-act="logout">로그아웃</button></div>`;
+      stage.innerHTML = `<div class="empty"><h2>보관함을 불러오지 못했어요</h2><p>${esc(e.message || '')} Supabase에서 schema.sql을 실행했는지 확인해 주세요.</p><button type="button" class="btn-line" data-act="toDemo">예시 보관함 구경하기</button></div>`;
       return;
     }
     render({ flip: false });

@@ -1,18 +1,16 @@
-/* 로그인 모드: Supabase에 저장하고, 분석은 서버(/api)가 Gemini로 한다.
+/* 내 보관함: Supabase에 저장하고, 분석은 서버(/api)가 Gemini로 한다.
+   처음 방문하면 로그인 화면 없이 익명 사용자가 만들어지고, 그 브라우저에 연결된 개인 보관함이 생긴다.
    읽기와 편집은 브라우저가 Supabase에 직접 하고 행 단위 보안(RLS)이 본인 기록만 허용한다. */
 window.createAuth = async function (cfg) {
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
   const sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
-  const { data } = await sb.auth.getSession();
-  return {
-    sb,
-    session: data.session,
-    async signIn(email) {
-      const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: false } });
-      if (error) throw error;
-    },
-    async signOut() { await sb.auth.signOut(); }
-  };
+  let { data: { session } } = await sb.auth.getSession();
+  if (!session) {
+    const { data, error } = await sb.auth.signInAnonymously();
+    if (error) throw error;
+    session = data.session;
+  }
+  return { sb, session };
 };
 
 window.createLiveStore = function (auth) {
@@ -81,7 +79,7 @@ window.createLiveStore = function (auth) {
   }
 
   const S = {
-    mode: 'live', records: [], collections: [], email: auth.session.user.email,
+    mode: 'live', records: [], collections: [],
     onChange: () => {},
     async load() {
       const [rows, cols] = await Promise.all([
@@ -144,8 +142,7 @@ window.createLiveStore = function (auth) {
       check(await sb.from('collections').delete().eq('id', id));
       S.collections = S.collections.filter(c => c.id !== id);
       S.records.forEach(x => { x.cols = x.cols.filter(c => c !== id); x.suggest = (x.suggest || []).filter(c => c !== id); });
-    },
-    async signOut() { await auth.signOut(); }
+    }
   };
   return S;
 };

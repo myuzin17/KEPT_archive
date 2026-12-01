@@ -34,8 +34,8 @@
 </header>
 
 <div class="modebar" id="modebar" hidden>
-  <span>예시 보관함을 둘러보는 중이에요. 저장, 분석, 편집을 모두 해 볼 수 있고 바꾼 내용은 이 브라우저에만 남아요.</span>
-  <button type="button" class="link" data-act="login" id="modeLogin" hidden>내 보관함 로그인</button>
+  <span id="modeText"></span>
+  <button type="button" class="link" data-act="toLive" id="modeBack" hidden>내 보관함으로 돌아가기</button>
 </div>
 
 <div class="tools">
@@ -76,24 +76,10 @@
   <span class="foot-r">
     <button type="button" class="link" data-act="export">JSON으로 내보내기</button>
     <button type="button" class="link" id="reset">예시 데이터로 되돌리기</button>
-    <button type="button" class="link" data-act="login" id="footLogin" hidden>로그인</button>
-    <button type="button" class="link" data-act="logout" id="logout" hidden>로그아웃</button>
+    <button type="button" class="link" data-act="toDemo" id="footDemo" hidden>예시 보관함 구경하기</button>
   </span>
 </footer>
 
-<section class="add" id="login" hidden aria-labelledby="loginTitle">
-  <form id="loginForm" novalidate>
-    <h2 id="loginTitle">내 보관함 로그인</h2>
-    <label class="fld"><span>이메일</span>
-      <input id="loginEmail" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com">
-    </label>
-    <p class="hint" id="loginHint" aria-live="polite"></p>
-    <div class="add-act">
-      <button type="submit" class="btn-ink">로그인 링크 받기</button>
-      <button type="button" class="btn-line" data-act="closeLogin">취소</button>
-    </div>
-  </form>
-</section>
 
 <section class="add" id="add" hidden aria-labelledby="addTitle">
   <form id="addForm" novalidate>
