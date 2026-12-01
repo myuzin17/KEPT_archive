@@ -104,3 +104,51 @@ test('서랍 색상 코드를 정리한다', () => {
   assert.equal(h(' #ABC '), '#aabbcc');
   for (const bad of ['', '#12', '#12345', '#ggg000', 'red', '#1234567', null]) assert.equal(h(bad), null, String(bad));
 });
+
+test('맞는 서랍이 없을 때만 새 서랍 이름을 받는다', () => {
+  const cols = [{ id: 'c1', name: '요리' }];
+  const base = { one_line: '한 줄', summary: '요약', key_points: [], tags: [], coverage: 'full', coverage_note: '' };
+  const fresh = parseResult({ ...base, suggested_collections: [], new_collection: ' #재테크 ' }, { collections: cols });
+  assert.equal(fresh.new_collection, '재테크');
+  assert.deepEqual(fresh.suggested_collections, []);
+  // 기존 서랍과 같은 이름이면 새로 만들지 않고 그 서랍으로
+  const same = parseResult({ ...base, suggested_collections: [], new_collection: '요리' }, { collections: cols });
+  assert.equal(same.new_collection, '');
+  assert.deepEqual(same.suggested_collections, ['c1']);
+  // 기존 서랍을 골랐으면 새 이름은 버린다
+  const both = parseResult({ ...base, suggested_collections: ['요리'], new_collection: '여행' }, { collections: cols });
+  assert.equal(both.new_collection, '');
+  assert.match(buildPrompt({ platform: 'web', collections: cols }), /new_collection/);
+});
+
+test('자동 분류: 고른 서랍에 넣고, 없으면 새 서랍을 만든다', async () => {
+  const { autoFile } = await import('../lib/autofile.js');
+  // 쓰기만 기록하는 가짜 DB
+  const fakeDb = (existingName) => {
+    const log = { inserted: [], linked: [] };
+    const db = {
+      log,
+      from(table) {
+        return {
+          insert(row) { log.inserted.push({ table, row }); return { select: () => ({ single: async () => (row.name === existingName ? { data: null, error: { code: '23505' } } : { data: { id: 'new-' + row.name }, error: null }) }) }; },
+          select() { const q = { eq: () => q, maybeSingle: async () => ({ data: { id: 'old-' + existingName }, error: null }) }; return q; },
+          async upsert(rows) { log.linked.push(...rows.map(x => x.collection_id)); return { error: null }; }
+        };
+      }
+    };
+    return db;
+  };
+  const content = { id: 'k1', owner_id: 'u1' };
+  let db = fakeDb();
+  assert.deepEqual(await autoFile(db, content, { suggested_collections: ['c1'], new_collection: '' }, [{ id: 'c1', name: '요리' }]), ['c1']);
+  assert.equal(db.log.inserted.length, 0);
+  db = fakeDb();
+  assert.deepEqual(await autoFile(db, content, { suggested_collections: [], new_collection: '재테크' }, []), ['new-재테크']);
+  assert.deepEqual(db.log.linked, ['new-재테크']);
+  db = fakeDb('여행'); // 같은 이름이 이미 있으면 그 서랍으로
+  assert.deepEqual(await autoFile(db, content, { suggested_collections: [], new_collection: '여행' }, []), ['old-여행']);
+  db = fakeDb(); // 서랍이 가득 차면 새로 만들지 않는다
+  const full = Array.from({ length: 12 }, (_, i) => ({ id: 'c' + i, name: 'n' + i }));
+  assert.deepEqual(await autoFile(db, content, { suggested_collections: [], new_collection: '새것' }, full), []);
+  assert.equal(db.log.inserted.length, 0);
+});

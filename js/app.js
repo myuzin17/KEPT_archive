@@ -698,7 +698,9 @@
 
   /* ── 알림 ───────────────────────────── */
   let toastT = 0;
+  let toastGen = 0; // 알림이 다른 알림으로 바뀌었는지 알 수 있게 번호를 매긴다
   function toast(msg, action) {
+    toastGen++;
     const t = $('#toast');
     t.innerHTML = `<span>${esc(msg)}</span>${action ? `<button type="button" data-toast="1">${esc(action.label)}</button>` : ''}`;
     t._fn = action && action.fn;
@@ -1183,7 +1185,7 @@
       introGone = true; cancelAnimationFrame(flyRaf); flyRaf = 0;
       introEl.hidden = true; field.textContent = ''; flies = [];
       document.body.classList.remove('at-intro');
-      if (dataReady) enterCabinet();
+      if (dataReady) afterIntro();
     };
     if (reduce.matches) { introEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200 }).finished.then(done); return; }
     rush = 2.4; // 썸네일이 한꺼번에 다가오며 흩어진다
@@ -1192,6 +1194,8 @@
     introEl.animate([{ backgroundColor: getComputedStyle(introEl).backgroundColor }, { backgroundColor: getComputedStyle(introEl).backgroundColor, offset: .55 }, { backgroundColor: 'transparent' }], { duration: 820, easing: 'ease-in', fill: 'forwards' });
     field.animate([{ opacity: 1 }, { opacity: 1, offset: .5 }, { opacity: 0 }], { duration: 820, fill: 'forwards' }).finished.then(done);
   }
+  // 첫 화면을 닫고 데이터도 준비되면: 서랍장 등장, 자동 보관 안내, 클립보드 확인
+  function afterIntro() { enterCabinet(); offerClip(); setTimeout(checkClipboard, 400); }
   // 서랍장이 한 칸씩 채워지는 장면 (첫 화면을 닫은 뒤 한 번)
   function enterCabinet() {
     if (!atHome()) return;
@@ -1271,6 +1275,93 @@
   });
   document.addEventListener('pointerdown', e => { if (!setPop.hidden && !e.target.closest('.set')) closeSet(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !setPop.hidden) { e.stopImmediatePropagation(); closeSet(true); } }, true);
+
+  /* ── 복사한 링크 자동 보관 ─────────────
+     웹사이트는 윈도우 클립보드 '기록'을 읽을 수 없어서, KEPT 탭으로 돌아올 때 마지막으로 복사한 링크 하나를 본다.
+     켠 뒤에 새로 복사한 링크만 보관하고, 같은 링크는 한 번만. 페이지에서 Ctrl+V로 붙여 넣어도 바로 보관한다. */
+  const clipToggle = $('#clipToggle'), clipNote = $('#clipNote');
+  let clipLast = store.get('kept-clip-last', '');
+  const clipOn = () => store.get('kept-clip-auto', 'on') === 'on';
+  const canReadClip = () => !!(navigator.clipboard && navigator.clipboard.readText && navigator.permissions);
+  async function clipPerm() {
+    if (!canReadClip()) return 'unsupported';
+    try { return (await navigator.permissions.query({ name: 'clipboard-read' })).state; } catch (e) { return 'unsupported'; }
+  }
+  async function syncClipUI() {
+    const p = await clipPerm();
+    clipToggle.disabled = p === 'unsupported';
+    clipToggle.checked = p === 'granted' && clipOn();
+    clipNote.textContent = p === 'unsupported' ? '이 브라우저는 클립보드를 읽을 수 없어요. 페이지에서 Ctrl+V로 붙여 넣으면 바로 보관돼요.'
+      : p === 'denied' ? '브라우저에서 클립보드 권한이 막혀 있어요. 주소창 왼쪽 아이콘에서 클립보드를 허용해 주세요.'
+      : 'Ctrl+V로 붙여 넣어도 바로 보관돼요.';
+  }
+  // 권한을 받고, 지금 클립보드에 있는 건 기준으로만 삼는다 (켜기 전 복사한 것까지 쓸어 담지 않도록)
+  async function enableClip() {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      clipLast = text; store.set('kept-clip-last', text); store.set('kept-clip-auto', 'on');
+      toast('켜졌어요. 링크를 복사하고 KEPT로 돌아오면 바로 보관해요.');
+    } catch (e) { store.set('kept-clip-auto', 'off'); }
+    syncClipUI();
+  }
+  clipToggle.addEventListener('change', () => {
+    if (clipToggle.checked) enableClip();
+    else { store.set('kept-clip-auto', 'off'); syncClipUI(); }
+  });
+  setBtn.addEventListener('click', syncClipUI);
+  async function quickSave(text, how) {
+    const p = window.parseLink(String(text || '').trim()); if (!p) return false;
+    const dup = S.records.find(r => r.key === p.key);
+    if (dup) { if (how === 'paste') toast('이미 보관한 링크예요.', { label: '열기', fn: () => openDetail(dup.id) }); return false; }
+    let r;
+    try { r = await S.add({ p, save: 'archive' }); }
+    catch (err) { if (!err.dup) fail(err, '링크를 보관'); return false; }
+    if (atHome()) renderHome();
+    else { if (!results().some(x => x.id === r.id)) resetFilters(); render({ newId: r.id }); }
+    renderJobs();
+    toast(`${how === 'clip' ? '복사한' : '붙여 넣은'} 링크를 ${acc(r)}로 보관했어요. 분석이 끝나면 서랍에 넣어 둘게요.`, {
+      label: '되돌리기',
+      fn: () => S.remove(r).then(() => { if (atHome()) renderHome(); else render({ flip: false }); renderJobs(); toast('보관을 취소했어요.'); }).catch(err => fail(err, '되돌리'))
+    });
+    return true;
+  }
+  let clipBusy = false;
+  async function checkClipboard() {
+    if (clipBusy || !S || !dataReady || !introGone || !clipOn() || document.visibilityState !== 'visible' || !document.hasFocus()) return;
+    if (await clipPerm() !== 'granted') return;
+    clipBusy = true;
+    try {
+      let text = '';
+      try { text = (await navigator.clipboard.readText()).trim(); } catch (e) { return; }
+      if (!text || text === clipLast || text.length > 2048) return;
+      clipLast = text; store.set('kept-clip-last', text);
+      await quickSave(text, 'clip');
+    } finally { clipBusy = false; }
+  }
+  addEventListener('focus', () => setTimeout(checkClipboard, 120));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(checkClipboard, 120); });
+  document.addEventListener('paste', e => {
+    if (!S || !dataReady || (e.target.closest && e.target.closest('input, textarea, [contenteditable=true]'))) return;
+    const text = (e.clipboardData && e.clipboardData.getData('text') || '').trim();
+    if (!window.parseLink(text)) return;
+    e.preventDefault();
+    if (!introGone) closeIntro();
+    clipLast = text; store.set('kept-clip-last', text);
+    quickSave(text, 'paste');
+  });
+  // 처음 한 번: 첫 화면을 지나 서랍장에 오면 자동 보관을 켤지 물어본다
+  async function offerClip() {
+    if (store.get('kept-clip-asked', false) || !clipOn()) return;
+    const p = await clipPerm();
+    if (p === 'granted') { store.set('kept-clip-asked', true); return; }
+    if (p !== 'prompt') return;
+    // 다른 알림에 가려지면 다음에 다시 묻는다. 끝까지 보였거나 켜기를 누르면 그때 '물어봤음'으로 남긴다
+    setTimeout(() => {
+      toast('복사한 링크를 자동으로 보관할까요? 켜 두면 KEPT로 돌아올 때 바로 저장돼요.', { label: '켜기', fn: () => { store.set('kept-clip-asked', true); enableClip(); } });
+      const g = toastGen;
+      setTimeout(() => { if (toastGen === g) store.set('kept-clip-asked', true); }, 5800);
+    }, 1400);
+  }
 
   // 키포인트 블록만 다시 그리고 포커스를 옮긴다
   function renderKp(r, focusSel) {
@@ -1497,7 +1588,9 @@
     S = AUTH && AUTH.session ? createLiveStore(AUTH) : createDemoStore();
     S.onChange = (r, fx) => {
       patch(r, fx);
-      if (fx.done) toast(r.status === 'FAILED' ? `${acc(r)} 분석하지 못했어요. 링크는 보관돼 있어요.` : r.error ? `${acc(r)} 다시 분석하지 못했어요. 기존 요약은 그대로예요.` : `${acc(r)} ${r.status === 'PARTIAL' ? '일부만 분석해서 보관했어요' : '보관했어요'}`, { label: '열기', fn: () => openDetail(r.id) });
+      if (fx.filed) { if (atHome()) renderHome(); else renderColrow(); } // 새 서랍이 생겼을 수 있다
+      const into = fx.filed ? ` ‘${fx.filed.map(colName).filter(Boolean).join('’, ‘')}’ 서랍에 넣었어요.` : '';
+      if (fx.done) toast(r.status === 'FAILED' ? `${acc(r)} 분석하지 못했어요. 링크는 보관돼 있어요.` : r.error ? `${acc(r)} 다시 분석하지 못했어요. 기존 요약은 그대로예요.` : `${acc(r)} ${r.status === 'PARTIAL' ? '일부만 분석해서 보관했어요.' : '보관했어요.'}${into}`, { label: '열기', fn: () => openDetail(r.id) });
     };
     renderMode();
     stage.innerHTML = '<div class="empty"><p>보관함을 여는 중이에요.</p></div>';
@@ -1511,7 +1604,7 @@
     showHome();
     dataReady = true;
     introFeed(S.records);
-    if (introGone) enterCabinet(); // 불러오는 동안 이미 첫 화면을 닫았다면 바로 서랍장
+    if (introGone) afterIntro(); // 불러오는 동안 이미 첫 화면을 닫았다면 바로 서랍장
   }
   init();
 }

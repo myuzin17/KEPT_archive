@@ -72,13 +72,18 @@ window.createLiveStore = function (auth) {
     if (!ids.length) return;
     try {
       const rows = check(await sb.from('contents').select('*, content_collections(collection_id)').in('id', ids));
+      // 분석이 끝나면 서버가 서랍에 자동으로 넣거나 새 서랍을 만들 수 있다. 모르는 서랍이 보이면 서랍 목록부터 새로 받는다
+      if (rows.some(row => (row.content_collections || []).some(c => !S.collections.some(k => k.id === c.collection_id)))) {
+        const cols = await sb.from('collections').select('*').order('sort_order').order('created_at').then(check);
+        S.collections = cols.map(c => ({ id: c.id, name: c.name }));
+      }
       rows.forEach(row => {
         const r = S.records.find(x => x.id === row.id); if (!r) return;
         if (row.updated_at === (r._row && r._row.updated_at)) return;
-        const was = r.status;
+        const was = r.status, wasCols = r.cols.length;
         Object.assign(r, toRecord(row), { note: r.note }); // 메모는 입력 중일 수 있어 화면 값을 유지
         const done = WORKING(was) && !WORKING(r.status);
-        S.onChange(r, { stamp: done && r.status === 'COMPLETED', done, failed: done && !!r.error });
+        S.onChange(r, { stamp: done && r.status === 'COMPLETED', done, failed: done && !!r.error, filed: done && !wasCols && r.cols.length ? r.cols.slice() : null });
       });
       if (S.records.some(r => WORKING(r.status))) kick(false); // 실행기가 멈췄으면 다시 깨운다
     } catch (e) { console.warn(e); }

@@ -114,10 +114,14 @@ window.createDemoStore = function () {
         if (!e.tags) r.tags = res.tags.slice();
         r.points = res.points.map(p => p.slice());
         r.scope = res.partial || '';
-        r.suggest = (res.suggest || []).filter(c => !r.cols.includes(c));
+        // 자동 분류: 아직 어느 서랍에도 없으면 추천 서랍에 바로 넣는다
+        const sug = (res.suggest || []).filter(c => S.collections.some(k => k.id === c));
+        let filed = null;
+        if (!r.cols.length && sug.length) { r.cols = sug.slice(0, 2); r.suggest = []; filed = r.cols.slice(); }
+        else r.suggest = sug.filter(c => !r.cols.includes(c));
         r.status = res.partial ? 'PARTIAL' : 'COMPLETED';
         r.error = '';
-        S.persist(); S.onChange(r, { stamp: r.status === 'COMPLETED', done: true });
+        S.persist(); S.onChange(r, { stamp: r.status === 'COMPLETED', done: true, filed });
         pump();
       }, 2600);
     }, 900);
