@@ -37,3 +37,20 @@ window.parseLink = function (raw) {
   if (platform === 'reel' || platform === 'instagram') url = `https://www.instagram.com/${platform === 'reel' ? 'reel' : 'p'}/${key.slice(3)}/`;
   return { url, host, platform, key, videoId };
 };
+
+/* 시각 입력 해석: "83", "1:23", "1:02:03" → 초. 빈 값은 null, 읽을 수 없으면 NaN. */
+window.parseClock = function (raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  if (!/^\d{1,6}(:\d{1,2}){0,2}$/.test(s)) return NaN;
+  const parts = s.split(':').map(Number);
+  if (parts.slice(1).some(n => n > 59)) return NaN;
+  return parts.reduce((t, n) => t * 60 + n, 0);
+};
+
+/* 색상 코드 해석: "#C8463A", "c8463a", "#abc" → "#c8463a". 읽을 수 없으면 null. */
+window.normHex = function (raw) {
+  let s = String(raw ?? '').trim().replace(/^#/, '').toLowerCase();
+  if (/^[0-9a-f]{3}$/.test(s)) s = s.split('').map(c => c + c).join('');
+  return /^[0-9a-f]{6}$/.test(s) ? '#' + s : null;
+};

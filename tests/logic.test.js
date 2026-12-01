@@ -81,3 +81,26 @@ test('내부망 주소를 막는다', () => {
   for (const ip of ['127.0.0.1', '10.1.2.3', '192.168.0.1', '172.20.0.1', '169.254.169.254', '::1', 'fd00::1', '::ffff:10.0.0.1', '100.64.0.1']) assert.equal(isPrivateIp(ip), true, ip);
   for (const ip of ['8.8.8.8', '142.250.1.1', '2606:4700::1111']) assert.equal(isPrivateIp(ip), false, ip);
 });
+
+test('키포인트 시각 입력을 초로 바꾼다', () => {
+  const ctx = { window: {}, URL, URLSearchParams };
+  vm.runInNewContext(fs.readFileSync(new URL('../js/link.js', import.meta.url), 'utf8'), ctx);
+  const p = ctx.window.parseClock;
+  assert.equal(p(''), null);
+  assert.equal(p('  '), null);
+  assert.equal(p('83'), 83);
+  assert.equal(p('1:23'), 83);
+  assert.equal(p('1:02:03'), 3723);
+  assert.equal(p(' 0:05 '), 5);
+  for (const bad of ['1:60', 'abc', '1:2:3:4', '-5', '1.5', '1:']) assert.ok(Number.isNaN(p(bad)), bad);
+});
+
+test('서랍 색상 코드를 정리한다', () => {
+  const ctx = { window: {}, URL, URLSearchParams };
+  vm.runInNewContext(fs.readFileSync(new URL('../js/link.js', import.meta.url), 'utf8'), ctx);
+  const h = ctx.window.normHex;
+  assert.equal(h('#C8463A'), '#c8463a');
+  assert.equal(h('c8463a'), '#c8463a');
+  assert.equal(h(' #ABC '), '#aabbcc');
+  for (const bad of ['', '#12', '#12345', '#ggg000', 'red', '#1234567', null]) assert.equal(h(bad), null, String(bad));
+});

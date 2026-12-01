@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KEPT</title>
+<!-- 저장한 화면 모드를 그리기 전에 적용해 깜빡임을 막는다 -->
+<script>try { var t = JSON.parse(localStorage.getItem('kept-theme')); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <!-- Wanted Sans. 불러오지 못하면 Gothic A1로 대체된다. -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Gothic+A1:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Geist+Mono:wght@400;500&family=Gothic+A1:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -29,7 +31,20 @@
       <input id="q" type="search" placeholder="제목, 요약, 태그, 메모 검색" autocomplete="off">
       <kbd aria-hidden="true">/</kbd>
     </label>
-    <button type="button" class="btn-ink" id="addBtn" aria-expanded="false" aria-controls="add">링크 추가</button>
+    <button type="button" class="btn-ink add-btn" id="addBtn" aria-expanded="false" aria-controls="add" aria-label="링크 추가" title="링크 추가"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <div class="set">
+      <button type="button" class="set-btn" id="setBtn" aria-expanded="false" aria-controls="setPop" aria-label="설정">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <div class="set-pop" id="setPop" hidden>
+        <p class="lbl">화면 모드</p>
+        <div class="seg3" role="radiogroup" aria-label="화면 모드">
+          <button type="button" role="radio" data-theme-set="system" aria-checked="true">시스템</button>
+          <button type="button" role="radio" data-theme-set="light" aria-checked="false">라이트</button>
+          <button type="button" role="radio" data-theme-set="dark" aria-checked="false">다크</button>
+        </div>
+      </div>
+    </div>
   </div>
 </header>
 
@@ -38,6 +53,7 @@
   <button type="button" class="link" data-act="toLive" id="modeBack" hidden>내 보관함으로 돌아가기</button>
 </div>
 
+<section class="home" id="home" hidden aria-label="KEPT 서랍장"></section>
 <div class="tools">
   <div class="views" role="tablist" aria-label="보기 방식">
     <button type="button" role="tab" data-view="file" aria-selected="true">File</button>
@@ -89,7 +105,7 @@
     </label>
     <p class="hint" id="addHint" aria-live="polite"></p>
     <div class="seg" role="radiogroup" aria-label="저장 방식">
-      <button type="button" role="radio" data-save="archive" aria-checked="true">AI 아카이브</button>
+      <button type="button" role="radio" data-save="archive" aria-checked="true">아카이브</button>
       <button type="button" role="radio" data-save="bookmark" aria-checked="false">북마크</button>
     </div>
     <p class="hint" id="saveHint"></p>
@@ -105,6 +121,16 @@
 <div class="vtip" id="vtip" hidden></div>
 <div class="peek" id="peek" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<!-- 첫 화면: 가운데 이름, 주위로 보관한 기록의 썸네일이 깊은 곳에서 떠오른다. 아무 데나 누르면 서랍장으로 -->
+<section class="intro" id="intro" role="button" tabindex="0" aria-label="KEPT ARCHIVING. 눌러서 서랍장 열기">
+  <div class="intro-field" id="introField" aria-hidden="true"></div>
+  <span class="intro-plus top" aria-hidden="true">+</span>
+  <h1 class="intro-title">KEPT ARCHIVING</h1>
+  <p class="intro-corner left" id="introOwner"></p>
+  <p class="intro-corner right" id="introCount"></p>
+  <p class="intro-go" aria-hidden="true">CLICK ANYWHERE</p>
+  <span class="intro-plus bottom" aria-hidden="true">+</span>
+</section>
 
 <script src="js/data.js"></script>
 <script src="js/covers.js"></script>

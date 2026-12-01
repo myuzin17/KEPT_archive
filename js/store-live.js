@@ -27,6 +27,8 @@ window.createLiveStore = function (auth) {
       cols: (row.content_collections || []).map(c => c.collection_id), fav: row.is_favorite, dur: row.duration_seconds,
       tags: row.tags || [], one: row.one_line || '', sum: row.summary || '',
       points: (row.key_points || []).map(p => [p.start_seconds >= 0 ? p.start_seconds : null, p.title || '', p.body || '']),
+      // 직접 추가한 키포인트. 표를 바꾸지 않으려고 metadata 안에 둔다. 재분석은 metadata를 건드리지 않는다.
+      mine: ((row.metadata && row.metadata.my_points) || []).map(p => [p.start_seconds >= 0 ? p.start_seconds : null, p.title || '', p.body || '']),
       note: row.note || '', scope: row.analysis_scope || '', error: row.last_error || '',
       suggest: row.suggested_collections || [], edited: row.edited || {}, thumbnail_url: row.thumbnail_url || null,
       cover_url: row.cover_url || null, cover_ratio: row.cover_ratio || null, cover_path: row.cover_path || null,
@@ -38,6 +40,7 @@ window.createLiveStore = function (auth) {
     one: r => ({ one_line: r.one }), sum: r => ({ summary: r.sum }), tags: r => ({ tags: r.tags }),
     note: r => ({ note: r.note }), fav: r => ({ is_favorite: !!r.fav }), edited: r => ({ edited: r.edited || {} }),
     suggest: r => ({ suggested_collections: r.suggest || [] }),
+    mine: r => ({ metadata: { ...((r._row && r._row.metadata) || {}), my_points: (r.mine || []).map(([s, t, b]) => ({ start_seconds: s == null ? -1 : s, title: t, body: b })) } }),
     cover: r => ({ cover_url: r.cover_url || null, cover_path: r.cover_path || null, cover_ratio: r.cover_ratio || null })
   };
   const removeFile = path => path ? sb.storage.from('covers').remove([path]).catch(() => {}) : null;
@@ -109,7 +112,7 @@ window.createLiveStore = function (auth) {
     async update(r, keys) {
       const patch = Object.assign({}, ...keys.map(k => COLS[k] ? COLS[k](r) : {}));
       const row = check(await sb.from('contents').update(patch).eq('id', r.id).select('updated_at').single());
-      if (r._row) r._row.updated_at = row.updated_at;
+      if (r._row) { r._row.updated_at = row.updated_at; if (patch.metadata) r._row.metadata = patch.metadata; }
     },
     async setCols(r) {
       check(await sb.from('content_collections').delete().eq('content_id', r.id));
@@ -128,7 +131,7 @@ window.createLiveStore = function (auth) {
       clearTimeout(delTimers.get(r.id)); delTimers.delete(r.id);
       const row = { ...r._row }; delete row.content_collections;
       Object.assign(row, COLS.cover(r));
-      Object.assign(row, COLS.title(r), COLS.one(r), COLS.sum(r), COLS.tags(r), COLS.note(r), COLS.fav(r), COLS.edited(r), COLS.suggest(r));
+      Object.assign(row, COLS.title(r), COLS.one(r), COLS.sum(r), COLS.tags(r), COLS.note(r), COLS.fav(r), COLS.edited(r), COLS.suggest(r), COLS.mine(r));
       if (WORKING(row.analysis_status)) row.analysis_status = 'FAILED', row.last_error = '삭제했다 되돌린 기록이라 분석이 멈췄어요. 다시 시도해 주세요.';
       check(await sb.from('contents').insert(row));
       if (r.cols.length) check(await sb.from('content_collections').insert(r.cols.map(c => ({ content_id: r.id, collection_id: c }))));
@@ -159,6 +162,25 @@ window.createLiveStore = function (auth) {
       await S.update(r, ['cover']);
       removeFile(old);
     },
+    // 서랍장 이름과 서랍 색: 표를 바꾸지 않도록 로그인 사용자 정보(user_metadata)에 둔다
+    pref(k) {
+      const m = (auth.session && auth.session.user && auth.session.user.user_metadata) || {};
+      if (m[k] != null) return m[k];
+      try { return JSON.parse(localStorage.getItem('kept-pref-' + k)); } catch (e) { return null; }
+    },
+    async setPref(k, v) {
+      const { data, error } = await sb.auth.updateUser({ data: { [k]: v } });
+      if (error) { // 계정에 못 쓰면 이 브라우저에라도 남긴다
+        console.warn(error);
+        try { localStorage.setItem('kept-pref-' + k, JSON.stringify(v)); } catch (e) { throw error; }
+        return;
+      }
+      auth.session.user = data.user;
+    },
+    name() { return S.pref('cabinet_name') || ''; },
+    setName(n) { return S.setPref('cabinet_name', n); },
+    colors() { return S.pref('drawer_colors') || {}; },
+    setColor(id, hex) { const m = { ...S.colors() }; if (hex) m[id] = hex; else delete m[id]; return S.setPref('drawer_colors', m); },
     async addCollection(name) {
       const c = check(await sb.from('collections').insert({ name, sort_order: S.collections.length }).select('id,name').single());
       S.collections.push(c); return c;

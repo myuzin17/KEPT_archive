@@ -57,6 +57,10 @@ window.createDemoStore = function () {
       S.persist();
     },
     async clearCover(r) { Object.assign(r, { cover_url: null, cover_ratio: null }); S.persist(); },
+    name() { return store.get('pa-demo-name', ''); },
+    async setName(n) { store.set('pa-demo-name', n); },
+    colors() { return store.get('pa-demo-colors', {}) || {}; },
+    async setColor(id, hex) { const m = { ...S.colors() }; if (hex) m[id] = hex; else delete m[id]; store.set('pa-demo-colors', m); },
     async addCollection(name) { const c = { id: 'c' + Date.now().toString(36), name }; S.collections.push(c); S.persist(); return c; },
     async renameCollection(c, name) { c.name = name; S.persist(); },
     async deleteCollection(id) {
@@ -64,7 +68,7 @@ window.createDemoStore = function () {
       S.records.forEach(x => { x.cols = x.cols.filter(c => c !== id); x.suggest = (x.suggest || []).filter(c => c !== id); });
       S.persist();
     },
-    reset() { store.del(KEY); queue.length = 0; working = false; seed(); boot(); }
+    reset() { store.del(KEY); store.del('pa-demo-name'); store.del('pa-demo-colors'); queue.length = 0; working = false; seed(); boot(); }
   };
 
   function fakeUrl(r) {

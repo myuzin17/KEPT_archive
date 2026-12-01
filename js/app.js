@@ -38,7 +38,7 @@
   const STAT_OPTS = [['done', '보관됨'], ['part', '부분 분석'], ['work', '분석 중'], ['fail', '실패'], ['book', '북마크']];
   const statGrp = s => ({ COMPLETED: 'done', PARTIAL: 'part', PENDING: 'work', PROCESSING: 'work', FAILED: 'fail', NOT_REQUESTED: 'book' }[s]);
   const isVideo = r => r.platform === 'youtube' || r.platform === 'shorts' || r.platform === 'reel';
-  const TONES = ['var(--paper)', 'var(--paper-2)', 'var(--paper-3)'];
+  const TONES = ['var(--paper)', 'var(--sage-p)', 'var(--paper-3)'];
   const tone = r => TONES[r.no % 3];
 
   /* ── 데이터 ─────────────────────────── */
@@ -52,7 +52,8 @@
     view: store.get('pa-view', 'file'),
     shape: store.get('pa-shape', 'disk'),
     scope: 'all', q: '', plat: new Set(), stat: new Set(), fav: false,
-    col: null, sort: 'new', openId: null, editing: false, confirm: null, sel: null
+    col: null, sort: 'new', openId: null, editing: false, confirm: null, sel: null,
+    kpOpen: store.get('kept-kp-open', false), kpAdd: false
   };
   if (!['file', 'visual', 'gallery', 'index'].includes(state.view)) state.view = 'file';
 
@@ -69,7 +70,7 @@
       if (state.stat.size && !state.stat.has(statGrp(r.status))) return false;
       if (state.fav && !r.fav) return false;
       if (q) {
-        const hay = [r.title, r.one, r.sum, r.author, r.note, acc(r), PLAT[r.platform].name, ...(r.tags || []), ...r.cols.map(colName), ...(r.points || []).map(p => p[1] + ' ' + p[2])].join(' ').toLowerCase();
+        const hay = [r.title, r.one, r.sum, r.author, r.note, acc(r), PLAT[r.platform].name, ...(r.tags || []), ...r.cols.map(colName), ...(r.points || []).map(p => p[1] + ' ' + p[2]), ...(r.mine || []).map(p => p[1] + ' ' + p[2])].join(' ').toLowerCase();
         if (!q.split(/\s+/).every(w => hay.includes(w.replace(/^#/, '')))) return false;
       }
       return true;
@@ -334,7 +335,8 @@
     });
   }
   function render(opt = {}) {
-    const before = opt.flip === false || reduce.matches ? null : snapshot();
+    if (atHome()) renderHome();
+    const before = opt.flip === false || reduce.matches || atHome() ? null : snapshot();
     const list = results();
     renderMeta(list);
     hideTip(); $('#peek').hidden = true;
@@ -446,7 +448,7 @@
       <div class="card">
         <div class="r"><span>TITLE / SOURCE</span><span>${esc(PLAT[r.platform].name)}${r.author ? ', ' + esc(r.author) : ''}${r.dur ? ', ' + fmtDur(r.dur) : ''}</span></div>
         <div class="r"><span>DATE COLLECTED</span><span class="mono" style="font-size:13px">${fmtDate(r.date)}</span></div>
-        <div class="r"><span>RECORD TYPE</span><span>${r.save === 'bookmark' ? '북마크, 링크만 보관' : 'AI 아카이브'}</span></div>
+        <div class="r"><span>RECORD TYPE</span><span>${r.save === 'bookmark' ? '북마크' : '아카이브'}</span></div>
         <div class="r"><span>COLLECTIONS</span><span class="cols">${S.collections.map(c => `<button type="button" data-tcol="${c.id}" aria-pressed="${r.cols.includes(c.id)}">${esc(c.name)}</button>`).join('')}
           ${(r.suggest || []).map(id => `<button type="button" class="sug" data-acol="${id}" title="AI가 추천한 컬렉션이에요">${esc(colName(id))} 추가</button>`).join('')}</span></div>
       </div>`;
@@ -460,9 +462,31 @@
     return `${r.error ? `<div class="notice fail" style="margin-bottom:18px"><p>${esc(r.error)}</p></div>` : ''}<div class="sec" style="margin-top:0"><p class="lbl">ABSTRACT ${r.edited && r.edited.sum ? '<span class="edited">직접 고침</span>' : ''}</p>
         ${r.scope ? `<p class="scope-n">${esc(r.scope)}</p>` : ''}
         <p class="ab" ${ed ? 'contenteditable="true" data-ed="sum"' : ''}>${esc(r.sum)}</p></div>
-      ${r.points && r.points.length ? `<div class="sec"><p class="lbl">KEY POINTS</p><ol class="kp ${r.points.some(p => p[0] != null) ? '' : 'nt'}">${r.points.map(p => `<li>${p[0] != null ? `<button type="button" class="t" data-seek="${p[0]}">${fmtDur(p[0])}</button>` : (r.points.some(q => q[0] != null) ? '<span class="t n"></span>' : '')}<div><b>${esc(p[1])}</b><p>${esc(p[2])}</p></div></li>`).join('')}</ol></div>` : ''}
       <div class="sec"><p class="lbl">KEYWORDS ${r.edited && r.edited.tags ? '<span class="edited">직접 고침</span>' : ''}</p>
         ${ed ? `<input class="tagin" data-ed="tags" value="${esc((r.tags || []).join(', '))}" aria-label="태그, 쉼표로 구분">` : `<div class="tags">${(r.tags || []).map(t => `<span>${esc(t)}</span>`).join('') || '<span style="color:var(--ink-3)">태그 없음</span>'}</div>`}</div>`;
+  }
+  /* 키포인트: AI가 만든 것과 직접 추가한 것을 시각 순으로 함께 보여 준다. 기본은 접힌 상태. */
+  function kpItems(r) {
+    const ai = r.status === 'COMPLETED' || r.status === 'PARTIAL' ? (r.points || []) : [];
+    const all = [...ai.map((p, k) => ({ p, k })), ...(r.mine || []).map((p, i) => ({ p, i, mine: true, k: 1e6 + i }))];
+    return all.sort((a, b) => (a.p[0] ?? Infinity) - (b.p[0] ?? Infinity) || a.k - b.k);
+  }
+  function kpHTML(r) {
+    const items = kpItems(r), n = items.length;
+    const open = state.kpOpen || state.kpAdd;
+    const vid = isVideo(r);
+    const timed = vid || items.some(x => x.p[0] != null);
+    const li = x => `<li class="${x.mine ? 'my' : ''}">${x.p[0] != null ? `<button type="button" class="t" data-seek="${x.p[0]}">${fmtDur(x.p[0])}</button>` : (timed ? '<span class="t n"></span>' : '')}<div><b>${esc(x.p[1])}${x.mine ? '<span class="my-tag">MY</span>' : ''}</b>${x.p[2] ? `<p>${esc(x.p[2])}</p>` : ''}</div>${x.mine ? `<button type="button" class="kp-del" data-act="kpDel" data-i="${x.i}" aria-label="내 키포인트 ‘${esc(x.p[1])}’ 지우기">×</button>` : ''}</li>`;
+    const form = `<form class="kp-form" data-kpform>
+        ${vid ? `<label class="kp-f t"><span>시각</span><input name="t" inputmode="text" autocomplete="off" placeholder="1:23" aria-label="시각, 예: 1:23"></label>` : ''}
+        <label class="kp-f h"><span>제목</span><input name="h" maxlength="80" autocomplete="off" placeholder="기억하고 싶은 장면" aria-label="키포인트 제목"></label>
+        <label class="kp-f b"><span>내용 (선택)</span><textarea name="b" maxlength="300" rows="2" placeholder="왜 중요한지, 메모" aria-label="키포인트 내용"></textarea></label>
+        <div class="kp-fa"><button type="submit" class="btn-ink">추가</button><button type="button" class="btn-text" data-act="kpCancel">취소</button></div>
+      </form>`;
+    if (!n && !state.kpAdd) return `<p class="lbl">KEY POINTS</p><button type="button" class="btn-text kp-add" data-act="kpAdd">+ 내 키포인트 추가</button>`;
+    return `<button type="button" class="lbl kp-tog" data-act="kpTog" aria-expanded="${open}">KEY POINTS<span class="kp-n">${n}</span><span class="kp-car" aria-hidden="true"></span></button>
+      ${open ? `${n ? `<ol class="kp ${timed ? '' : 'nt'}">${items.map(li).join('')}</ol>` : ''}
+        ${state.kpAdd ? form : `<button type="button" class="btn-text kp-add" data-act="kpAdd">+ 내 키포인트 추가</button>`}` : ''}`;
   }
   function rightHTML(r, land) {
     const ed = state.editing;
@@ -474,6 +498,7 @@
       <h2 class="dt" id="dTitle" ${ed ? 'contenteditable="true" data-ed="title"' : ''}>${esc(r.title)}</h2>
       ${r.one || ed ? `<p class="one" ${ed ? 'contenteditable="true" data-ed="one"' : ''}>${esc(r.one)}</p>` : ''}
       <div class="sec" data-blk="anl">${anlHTML(r)}</div>
+      <div class="sec" data-blk="kp">${kpHTML(r)}</div>
       <div class="sec"><p class="lbl">FIELD NOTES <span class="saved" id="noteSaved"></span></p>
         <textarea class="notes" id="note" placeholder="왜 저장했는지, 나중에 해 볼 것" aria-label="개인 메모">${esc(r.note || '')}</textarea></div>
       <div data-blk="confirm">${confirmHTML(r)}</div>
@@ -497,10 +522,12 @@
     const pr = $('.pg-r', detail), pl = $('.pg-l', detail);
     const note = $('#note');
     const keepNote = note && document.activeElement === note;
-    if (keepNote) {
-      // 메모 입력 중이면 메모 칸은 건드리지 않는다
+    const keepKp = !fx.kp && !!document.activeElement && !!document.activeElement.closest('[data-kpform]');
+    if (keepNote || keepKp) {
+      // 메모나 키포인트를 입력 중이면 그 칸은 건드리지 않는다
       $('[data-blk="rh"]', pr).outerHTML = rightHTML(r, fx.stamp).match(/<div class="rh"[\s\S]*?<\/div><\/div>/)[0];
       $('[data-blk="anl"]', pr).innerHTML = anlHTML(r);
+      if (!keepKp) $('[data-blk="kp"]', pr).innerHTML = kpHTML(r);
       $('[data-blk="confirm"]', pr).innerHTML = confirmHTML(r);
       const dt = $('#dTitle'); if (dt && !state.editing) dt.textContent = r.title;
     } else {
@@ -514,7 +541,7 @@
   function openDetail(id, src) {
     const r = byId(id); if (!r) return;
     const swapping = !detail.hidden;
-    state.openId = id; state.editing = false; state.confirm = null;
+    state.openId = id; state.editing = false; state.confirm = null; state.kpAdd = false;
     lastFocus = swapping ? lastFocus : (src || document.activeElement);
     hideTip();
     if (swapping) {
@@ -692,7 +719,7 @@
       const a = act.dataset.act, r = byId(state.openId);
       switch (a) {
         case 'close': e.preventDefault(); return closeDetail();
-        case 'home': e.preventDefault(); resetFilters(); closeDetail(); return render();
+        case 'home': e.preventDefault(); resetFilters(); closeDetail(); render({ flip: false }); return showHome();
         case 'openAdd': return openAdd();
         case 'closeAdd': return closeAdd();
         case 'clearAll': resetFilters(); return render();
@@ -735,6 +762,24 @@
             setTimeout(() => render(), 340);
             toast(`${acc(r)}을 삭제했어요.`, { label: '되돌리기', fn: () => S.restore(r, i).then(() => { render(); toast(`${acc(r)}을 되돌렸어요.`); }).catch(err => fail(err, '되돌리')) });
           }).catch(err => { act.disabled = false; fail(err, '삭제'); });
+          return;
+        }
+        case 'colorMode': colorMode = !colorMode; colorFor = null; colorDraft = null; renderHome(); { const b = $('.color-tog', homeEl); if (b) b.focus({ preventScroll: true }); } return;
+        case 'colorSave': return saveColor(colorDraft || drawerColor(colorFor));
+        case 'colorCancel': return closeColor();
+        case 'colorReset': return saveColor(null);
+        case 'nameEdit': nameEditing = true; nameDraft = null; renderHome(); return focusName();
+        case 'kpTog':
+          state.kpOpen = !(state.kpOpen || state.kpAdd); state.kpAdd = false; store.set('kept-kp-open', state.kpOpen);
+          return renderKp(r, '[data-act="kpTog"]');
+        case 'kpAdd': state.kpAdd = true; return renderKp(r, '[data-kpform] input');
+        case 'kpCancel': state.kpAdd = false; return renderKp(r, '[data-act="kpAdd"]');
+        case 'kpDel': {
+          const i = +act.dataset.i, prev = (r.mine || []).slice(), gone = prev[i];
+          if (!gone) return;
+          r.mine = prev.filter((_, k) => k !== i);
+          renderKp(r, '[data-act="kpTog"]');
+          S.update(r, ['mine']).then(() => toast(`‘${gone[1]}’ 키포인트를 지웠어요.`)).catch(err => { r.mine = prev; renderKp(r); fail(err, '키포인트를 지우'); });
           return;
         }
         case 'prev': return stepDetail(-1);
@@ -780,10 +825,12 @@
     const sv = t.closest('[data-save]'); if (sv) return setSave(sv.dataset.save);
 
     // 보기 전환, 범위, 필터
+    const dw = t.closest('[data-drawer]');
+    if (dw) return pullDrawer(dw);
     const v = t.closest('[data-view]');
     if (v) { if (v.dataset.view !== state.view) { state.view = v.dataset.view; store.set('pa-view', state.view); render(); } return; }
     const sc = t.closest('[data-scope]');
-    if (sc) { state.scope = sc.dataset.scope; if (state.scope !== 'collections') state.col = null; delete $('#colrow').dataset.mode; render(); return; }
+    if (sc) { leaveHome(); state.scope = sc.dataset.scope; if (state.scope !== 'collections') state.col = null; delete $('#colrow').dataset.mode; render(); return; }
     const col = t.closest('[data-col]');
     if (col) { state.col = col.dataset.col || null; delete $('#colrow').dataset.mode; render(); return; }
     const f = t.closest('[data-f]');
@@ -829,7 +876,7 @@
   $('#job').addEventListener('click', () => { state.stat = new Set(['work']); state.scope = 'all'; render(); });
   $('#reset').addEventListener('click', () => { if (S.mode !== 'demo') return; S.reset(); resetFilters(); render(); toast('예시 데이터로 되돌렸어요.'); });
   let qT = 0;
-  $('#q').addEventListener('input', e => { clearTimeout(qT); qT = setTimeout(() => { state.q = e.target.value; render(); }, 140); });
+  $('#q').addEventListener('input', e => { leaveHome(); clearTimeout(qT); qT = setTimeout(() => { state.q = e.target.value; render(); }, 140); });
   document.addEventListener('submit', e => {
     const f = e.target.closest('[data-form]'); if (!f) return;
     e.preventDefault();
@@ -839,6 +886,334 @@
       ? S.addCollection(n).then(c => { state.col = c.id; toast(`‘${n}’ 컬렉션을 만들었어요.`); })
       : S.renameCollection(S.collections.find(c => c.id === state.col), n).then(() => toast('컬렉션 이름을 바꿨어요.'));
     job.then(() => { delete $('#colrow').dataset.mode; render(); }).catch(err => fail(err, '컬렉션을 저장'));
+  });
+
+  /* ── 홈: 카드 목록함 ─────────────────── */
+  const homeEl = $('#home');
+  const atHome = () => !homeEl.hidden;
+  const TABS = ['var(--tab-red)', 'var(--tab-orange)', 'var(--tab-blue)', 'var(--tab-green)', 'var(--tab-cream)'];
+  // 서랍마다 어떤 기록이 들어 있는지와, 열면 어떤 보기로 가는지
+  function drawers() {
+    const R = S.records, by = f => R.filter(f);
+    const d = [
+      { id: 'all', name: '전체 기록', list: R, go: () => {} },
+      { id: 'yt', name: 'YouTube', list: by(r => r.platform === 'youtube'), go: () => state.plat.add('yt') },
+      { id: 'sh', name: 'Shorts', list: by(r => r.platform === 'shorts'), go: () => state.plat.add('sh') },
+      { id: 'ig', name: 'Instagram', list: by(r => PLAT[r.platform].grp === 'ig'), go: () => state.plat.add('ig') },
+      { id: 'web', name: '웹 페이지', list: by(r => r.platform === 'web'), go: () => state.plat.add('web') },
+      { id: 'archive', name: '아카이브', list: by(r => r.save === 'archive'), go: () => { state.scope = 'archive'; } },
+      { id: 'bookmark', name: '북마크', list: by(r => r.save === 'bookmark'), go: () => { state.scope = 'bookmark'; } },
+      { id: 'fav', name: '즐겨찾기', list: by(r => r.fav), go: () => { state.fav = true; } },
+      ...S.collections.map(c => ({ id: 'col:' + c.id, name: c.name, list: by(r => r.cols.includes(c.id)), go: () => { state.scope = 'collections'; state.col = c.id; } }))
+    ];
+    if (S.collections.length) d.push({ id: 'col:__none', name: '미정리', list: by(r => !r.cols.length), go: () => { state.scope = 'collections'; state.col = '__none'; } });
+    return d;
+  }
+  // 서랍마다 다른 나뭇조각: 나뭇결 위치와 밝기를 번호로 정해 늘 같은 모양이 나온다
+  const woodOf = i => {
+    const h = (i * 2654435761 >>> 0) % 1000;
+    const tone = (h % 17 - 8) / 100; // -0.08 ~ 0.08
+    return `--gx:${(i * 137) % 420}px;--gy:${(i * 71) % 240}px;--lt:${Math.max(0, tone).toFixed(2)};--dk:${Math.max(0, -tone * 1.4).toFixed(2)}`;
+  };
+  function renderHome() {
+    const d = drawers();
+    const pad = (4 - d.length % 4) % 4; // 서랍장이 네모나게 차도록 빈 서랍을 채운다
+    const recent = l => l.slice().sort((a, b) => b.date.localeCompare(a.date) || b.no - a.no).slice(0, 3);
+    // 전체 서랍과 가장 많이 든 컬렉션 서랍은 살짝 열어 둔다
+    const cols = d.filter(x => x.id.startsWith('col:') && x.id !== 'col:__none' && x.list.length).sort((a, b) => b.list.length - a.list.length);
+    const ajar = colorMode ? new Set() : new Set(['all', cols[0] && cols[0].id]);
+    const one = (x, i) => {
+      const cards = recent(x.list).map((r, k) => `<i style="--i:${k};--t:${TABS[(r.no + k) % TABS.length]}">${esc(r.title)}</i>`).join('');
+      const tint = colorFor === x.id ? (colorDraft || defColor(x.id)) : drawerColor(x.id);
+      return `<button type="button" class="dw ${x.list.length ? '' : 'empty'} ${ajar.has(x.id) && x.list.length ? 'ajar' : ''} ${colorFor === x.id ? 'picking' : ''}" data-drawer="${esc(x.id)}" aria-label="${esc(x.name)} 서랍, ${colorMode ? '색 바꾸기' : `기록 ${x.list.length}건 열기`}">
+        <span class="dw-slot"></span><span class="dw-cards" aria-hidden="true">${cards}</span>
+        <span class="dw-front" style="${woodOf(i)}"><span class="dw-label"><span class="dw-card" style="--t:${tint}"><span class="tab"></span><span class="tx"><b>${esc(x.name)}</b><small>${pad4(x.list.length)}</small></span></span></span><span class="dw-pull"></span></span>
+      </button>`;
+    };
+    const blank = `<span class="dw blank" aria-hidden="true"><span class="dw-slot"></span><span class="dw-front"><span class="dw-label"><span class="dw-card"><span class="tab"></span></span></span><span class="dw-pull"></span></span></span>`;
+    // 글 없이 서랍장 하나만. 아래에는 소장품 번호처럼 숫자 한 줄.
+    // 이름을 고치는 중에 다시 그려도 입력하던 글자는 그대로 둔다
+    const nameIn = $('[data-nameform] input', homeEl), typing = nameIn && document.activeElement === nameIn;
+    if (nameIn) nameDraft = nameIn.value;
+    const cur = colorFor && d.find(x => x.id === colorFor);
+    homeEl.innerHTML = `<div class="home-in">
+      <div class="home-top">${titleHTML()}
+        <button type="button" class="color-tog" data-act="colorMode" aria-pressed="${colorMode}"><span class="color-dots" aria-hidden="true"><i></i><i></i><i></i></span>${colorMode ? 'DONE' : 'COLOR'}</button></div>
+      <div class="cab ${colorMode ? 'tinting' : ''}"><span class="plate" aria-hidden="true">KEPT</span>
+        <div class="cab-body"><div class="cab-grid">${d.map(one).join('')}${blank.repeat(pad)}</div></div>
+        ${cur ? cpopHTML(cur) : ''}</div>
+      <p class="home-cap" aria-label="기록 ${S.records.length}건, 컬렉션 ${S.collections.length}개">${colorMode ? '<span>SELECT A DRAWER</span>' : `<span>${pad4(S.records.length)}</span><i></i><span>${String(S.collections.length).padStart(2, '0')}</span>`}</p>
+    </div>`;
+    const el = typing && $('[data-nameform] input', homeEl);
+    if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length); }
+    if (cur) placeCpop();
+  }
+
+  /* 서랍 색: COLOR를 누르고 서랍을 고르면 팔레트, 색 고르개, 색상 코드 입력칸이 열린다 */
+  const SWATCHES = ['#c8463a', '#e39a4e', '#e8c25a', '#9dbb8f', '#5f8a6b', '#8fb6d3', '#3f6e8c', '#7a5c9e', '#d98fa6', '#a66c3b', '#5a3519', '#eaddb9'];
+  const DEF_HEX = { 'var(--tab-red)': '#c8463a', 'var(--tab-orange)': '#e39a4e', 'var(--tab-blue)': '#8fb6d3', 'var(--tab-green)': '#9dbb8f', 'var(--tab-cream)': '#eaddb9' };
+  let colorMode = false, colorFor = null, colorDraft = null;
+  const defColor = id => DEF_HEX[TABS[Math.max(0, drawers().findIndex(x => x.id === id)) % TABS.length]];
+  const drawerColor = id => S.colors()[id] || defColor(id);
+  function cpopHTML(x) {
+    const c = colorDraft || drawerColor(x.id);
+    return `<div class="cpop" role="dialog" aria-label="${esc(x.name)} 서랍 색" data-cpop>
+      <p class="cpop-h"><span class="cpop-now" style="background:${c}"></span><b>${esc(x.name)}</b></p>
+      <div class="cpop-sw">${SWATCHES.map(h => `<button type="button" data-sw="${h}" style="--c:${h}" aria-label="${h}" aria-pressed="${h === c}"></button>`).join('')}</div>
+      <div class="cpop-row">
+        <label class="cpop-pick" title="모든 색 고르기"><input type="color" value="${c}" data-cpick aria-label="색 고르기"></label>
+        <label class="cpop-hex"><span aria-hidden="true">#</span><input value="${c.slice(1).toUpperCase()}" maxlength="7" spellcheck="false" autocomplete="off" data-chex aria-label="색상 코드"></label>
+      </div>
+      <div class="cpop-act"><button type="button" class="btn-text" data-act="colorReset">기본색</button><span></span><button type="button" class="btn-text" data-act="colorCancel">취소</button><button type="button" class="btn-ink" data-act="colorSave">완료</button></div>
+    </div>`;
+  }
+  function placeCpop() {
+    const pop = $('[data-cpop]', homeEl), btn = $(`.dw[data-drawer="${CSS.escape(colorFor)}"]`, homeEl), cab = $('.cab', homeEl);
+    if (!pop || !btn) return;
+    const c = cab.getBoundingClientRect(), b = btn.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+    const left = Math.min(Math.max(b.left - c.left + b.width / 2 - pw / 2, -8), c.width - pw + 8);
+    const below = b.bottom - c.top + 8, above = b.top - c.top - ph - 8;
+    pop.style.left = left + 'px';
+    const fitsBelow = b.bottom + 8 + ph <= innerHeight - 8, fitsAbove = b.top - 8 - ph >= 8;
+    pop.style.top = (fitsBelow || !fitsAbove ? below : above) + 'px';
+  }
+  // 고르는 동안 서랍 라벨 색을 바로 바꿔 보여 준다
+  function previewColor(hex, from) {
+    colorDraft = hex;
+    const pop = $('[data-cpop]', homeEl); if (!pop) return;
+    const card = $(`.dw[data-drawer="${CSS.escape(colorFor)}"] .dw-card`, homeEl); if (card) card.style.setProperty('--t', hex);
+    $('.cpop-now', pop).style.background = hex;
+    $$('[data-sw]', pop).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sw === hex)));
+    if (from !== 'pick') $('[data-cpick]', pop).value = hex;
+    if (from !== 'hex') { const h = $('[data-chex]', pop); h.value = hex.slice(1).toUpperCase(); h.removeAttribute('aria-invalid'); }
+  }
+  function openColor(id) { colorFor = id; colorDraft = null; renderHome(); const s = $('[data-cpop] [aria-pressed="true"]', homeEl) || $('[data-chex]', homeEl); if (s) s.focus({ preventScroll: true }); }
+  function closeColor() { const id = colorFor; colorFor = null; colorDraft = null; renderHome(); const b = id && $(`.dw[data-drawer="${CSS.escape(id)}"]`, homeEl); if (b) b.focus({ preventScroll: true }); }
+  function saveColor(hex) {
+    const id = colorFor, val = hex && hex !== defColor(id) ? hex : null;
+    if ((S.colors()[id] || null) === val) return closeColor();
+    S.setColor(id, val).then(() => { closeColor(); toast(val ? '서랍 색을 바꿨어요.' : '기본색으로 돌렸어요.'); }).catch(err => fail(err, '서랍 색을 저장'));
+  }
+  homeEl.addEventListener('click', e => {
+    const sw = e.target.closest('[data-sw]'); if (sw) previewColor(sw.dataset.sw);
+  });
+  homeEl.addEventListener('input', e => {
+    if (e.target.matches('[data-cpick]')) previewColor(e.target.value.toLowerCase(), 'pick');
+    if (e.target.matches('[data-chex]')) {
+      const h = window.normHex(e.target.value);
+      if (h) { e.target.removeAttribute('aria-invalid'); previewColor(h, 'hex'); } else e.target.setAttribute('aria-invalid', 'true');
+    }
+  });
+  homeEl.addEventListener('keydown', e => {
+    if (!e.target.closest('[data-cpop]')) return;
+    if (e.key === 'Enter') { e.preventDefault(); const h = $('[data-chex]', homeEl); if (window.normHex(h.value)) saveColor(window.normHex(h.value)); else toast('색상 코드는 #C8463A처럼 6자리로 적어 주세요.'); }
+    if (e.key === 'Escape') { e.stopPropagation(); closeColor(); }
+  });
+  document.addEventListener('pointerdown', e => {
+    if (!colorFor || e.target.closest('[data-cpop]') || e.target.closest('.dw') || e.target.closest('.color-tog')) return;
+    closeColor();
+  });
+  window.addEventListener('resize', () => { if (colorFor) placeCpop(); });
+  /* 서랍장 이름: 처음엔 비어 있는 입력칸(커서가 깜빡인다), 저장하면 글자, 누르면 다시 고친다 */
+  let nameEditing = false, nameDraft = null;
+  function titleHTML() {
+    const name = S.name();
+    if (name && !nameEditing) return `<h1 class="home-title"><button type="button" class="name-btn" data-act="nameEdit" title="이름 바꾸기">${esc(name)}</button></h1>`;
+    const v = nameDraft ?? name;
+    return `<form class="home-title name-form" data-nameform>
+        <input name="n" value="${esc(v)}" maxlength="24" autocomplete="off" spellcheck="false" aria-label="서랍장 이름" placeholder="">
+        <button type="submit" class="name-save">SAVE</button>
+      </form>`;
+  }
+  function focusName() {
+    const el = $('[data-nameform] input', homeEl); if (!el) return;
+    el.focus({ preventScroll: true }); el.select();
+  }
+  function endNameEdit() { nameEditing = false; nameDraft = null; renderHome(); const b = $('.name-btn', homeEl); if (b) b.focus({ preventScroll: true }); }
+  homeEl.addEventListener('submit', e => {
+    const f = e.target.closest('[data-nameform]'); if (!f) return;
+    e.preventDefault();
+    const n = f.elements.n.value.replace(/\s+/g, ' ').trim();
+    if (!n) { toast('서랍장 이름을 적어 주세요.'); return f.elements.n.focus(); }
+    if (n === S.name()) return endNameEdit();
+    const btn = $('.name-save', f); btn.disabled = true;
+    S.setName(n).then(() => { endNameEdit(); toast('이름을 저장했어요.'); }).catch(err => { btn.disabled = false; fail(err, '이름을 저장'); });
+  });
+  homeEl.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !e.target.closest('[data-nameform]') || !S.name()) return;
+    e.stopPropagation(); endNameEdit();
+  });
+  function showHome() {
+    homeEl.hidden = false; document.body.classList.add('at-home');
+    $$('.scope button').forEach(b => b.setAttribute('aria-pressed', 'false'));
+    renderHome(); window.scrollTo(0, 0);
+    if (!S.name() && introGone) focusName(); // 처음 온 사람: 이름 칸에 커서가 깜빡인다
+  }
+
+  /* ── 첫 화면: KEPT ARCHIVING ──────────── */
+  // 보관한 기록의 썸네일(올린 표지 > 유튜브 썸네일 > 기본 표지)이 깊은 곳에서 천천히 다가온다
+  const introEl = $('#intro'), field = $('#introField');
+  let introGone = false, flies = [], flyRaf = 0, rush = 0, dataReady = false;
+  function introFeed(records) {
+    $('#introCount').textContent = `${pad4(records.length)} RECORDS`;
+    const nm = S.name && S.name();
+    $('#introOwner').textContent = nm || 'PERSONAL ARCHIVE';
+    if (!records.length || introGone) return;
+    const pool = records.slice().sort(() => Math.random() - .5);
+    const n = Math.min(18, Math.max(10, pool.length));
+    const W = innerWidth;
+    for (let k = 0; k < n; k++) {
+      const r = pool[k % pool.length], c = coverFor(r), img = new Image();
+      img.alt = ''; img.decoding = 'async'; img.src = c.url;
+      const base = Math.max(84, Math.min(170, W * .1)) * (c.ratio < 1 ? .8 : 1);
+      img.style.width = base + 'px'; img.style.height = Math.round(base / c.ratio) + 'px';
+      field.appendChild(img);
+      const f = { el: img, w: base, h: base / c.ratio, a: 0, rr: 0, z: 0 };
+      spawn(f, reduce.matches ? 1 + Math.random() * 1.4 : .9 + (k / n) * 2.3);
+      flies.push(f);
+    }
+    if (reduce.matches) { place(); flies.forEach(f => { f.el.style.opacity = '1'; }); }
+    else if (!flyRaf) { let t0 = performance.now(); const step = now => { const dt = Math.min(50, now - t0) / 1000; t0 = now; tick(dt); flyRaf = requestAnimationFrame(step); }; flyRaf = requestAnimationFrame(step); }
+  }
+  function spawn(f, z) {
+    f.a = Math.random() * Math.PI * 2;
+    f.rr = .72 + Math.random() * .6; // 가운데 글자 둘레는 비워 둔다
+    f.z = z;
+  }
+  function place() {
+    const W = innerWidth, H = innerHeight, cx = W / 2, cy = H / 2, R = Math.hypot(W, H) / 2;
+    flies.forEach(f => {
+      const s = 1 / f.z, x = cx + Math.cos(f.a) * f.rr * R * .62 * s, y = cy + Math.sin(f.a) * f.rr * R * .5 * s;
+      // 멀리 있을 땐 흐리게, 가까이 오면 또렷하게, 너무 가까우면 사라진다
+      const op = Math.min(1, (3.3 - f.z) * 1.4) * Math.min(1, (f.z - .45) * 3);
+      f.el.style.opacity = String(Math.max(0, op));
+      f.el.style.zIndex = String(Math.round(100 - f.z * 10));
+      f.el.style.transform = `translate(${x - f.w / 2}px, ${y - f.h / 2}px) scale(${s})`;
+    });
+  }
+  function tick(dt) {
+    const speed = .085 + rush;
+    flies.forEach(f => { f.z -= speed * dt * f.z; if (f.z < .45 && !rush) spawn(f, 3.2); });
+    place();
+  }
+  function closeIntro() {
+    if (introGone || introEl.classList.contains('leaving')) return;
+    introEl.classList.add('leaving');
+    const done = () => {
+      introGone = true; cancelAnimationFrame(flyRaf); flyRaf = 0;
+      introEl.hidden = true; field.textContent = ''; flies = [];
+      document.body.classList.remove('at-intro');
+      if (dataReady) enterCabinet();
+    };
+    if (reduce.matches) { introEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200 }).finished.then(done); return; }
+    rush = 2.4; // 썸네일이 한꺼번에 다가오며 흩어진다
+    $('.intro-title', introEl).animate([{ transform: 'none', opacity: 1, letterSpacing: '-.015em' }, { transform: 'scale(1.06)', opacity: 0, letterSpacing: '.04em' }], { duration: 560, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
+    $$('.intro-plus, .intro-corner, .intro-go', introEl).forEach(el => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }));
+    introEl.animate([{ backgroundColor: getComputedStyle(introEl).backgroundColor }, { backgroundColor: getComputedStyle(introEl).backgroundColor, offset: .55 }, { backgroundColor: 'transparent' }], { duration: 820, easing: 'ease-in', fill: 'forwards' });
+    field.animate([{ opacity: 1 }, { opacity: 1, offset: .5 }, { opacity: 0 }], { duration: 820, fill: 'forwards' }).finished.then(done);
+  }
+  // 서랍장이 한 칸씩 채워지는 장면 (첫 화면을 닫은 뒤 한 번)
+  function enterCabinet() {
+    if (!atHome()) return;
+    if (!reduce.matches) {
+      $$('.dw', homeEl).forEach((el, i) => el.animate([{ transform: 'translateY(10px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 480, delay: 60 + i * 30, easing: EASE, fill: 'backwards' }));
+      $$('.home-top, .home-cap', homeEl).forEach(el => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, delay: 200, fill: 'backwards' }));
+    }
+    if (!S.name()) focusName();
+  }
+  introEl.addEventListener('click', closeIntro);
+  introEl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); closeIntro(); } });
+  document.body.classList.add('at-intro');
+  introEl.focus({ preventScroll: true });
+  function leaveHome() {
+    if (!atHome()) return false;
+    homeEl.hidden = true; document.body.classList.remove('at-home');
+    colorMode = false; colorFor = null; colorDraft = null;
+    homeEl.getAnimations({ subtree: true }).forEach(a => a.cancel());
+    return true;
+  }
+  let pulling = false;
+  function pullDrawer(btn) {
+    if (pulling) return;
+    if (colorMode && btn.classList.contains('dw')) return btn.dataset.drawer === colorFor ? null : openColor(btn.dataset.drawer);
+    const d = drawers().find(x => x.id === btn.dataset.drawer); if (!d) return;
+    const open = () => {
+      resetFilters(); d.go(); leaveHome(); render({ flip: false });
+      if (!reduce.matches) {
+        $$('.tools, #colrow:not([hidden]), #chips').forEach(el => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, easing: EASE }));
+        stage.animate([{ opacity: 0, transform: 'translateY(26px) scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 560, easing: EASE });
+      }
+      stage.focus({ preventScroll: true });
+    };
+    const isDrawer = btn.classList.contains('dw');
+    if (reduce.matches || !isDrawer) {
+      if (reduce.matches) return open();
+      // 큰 버튼: 서랍장 전체가 다가오며 열린다
+      pulling = true;
+      $('.cab', homeEl).animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(1.08) translateY(-10px)', opacity: 0 }], { duration: 420, easing: EASE, fill: 'forwards' });
+      homeEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-in', fill: 'forwards' }).finished.then(() => { pulling = false; open(); });
+      return;
+    }
+    pulling = true;
+    btn.classList.add('pulling');
+    const front = $('.dw-front', btn), cards = $$('.dw-cards i', btn);
+    // 1단계: 서랍을 끝까지 당긴다
+    front.animate([{ transform: getComputedStyle(front).transform === 'none' ? 'none' : getComputedStyle(front).transform }, { transform: 'translateZ(120px) translateY(32%)' }], { duration: 420, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'forwards' });
+    cards.forEach((c, i) => c.animate([{ transform: `translateY(${i * 3}px)` }, { transform: `translateY(${-70 + i * 16}%)` }], { duration: 460, delay: 60 + i * 50, easing: EASE, fill: 'forwards' }));
+    // 2단계: 서랍 안으로 들어가듯 확대하며 아카이브로 넘어간다
+    const cab = $('.cab', homeEl), cr = cab.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    const ox = br.left + br.width / 2 - cr.left, oy = br.top + br.height / 2 - cr.top;
+    cab.style.transformOrigin = `${ox}px ${oy}px`;
+    const zoom = cab.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(1)', opacity: 1, offset: .35 }, { transform: 'scale(4.2)', opacity: 0 }], { duration: 980, easing: 'cubic-bezier(.6,0,.3,1)', fill: 'forwards' });
+    $$('.home-cap, .home-title', homeEl).forEach(el => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-in', fill: 'forwards' }));
+    zoom.finished.then(() => { cab.style.transformOrigin = ''; pulling = false; open(); });
+  }
+
+  /* 설정: 화면 모드 (시스템, 라이트, 다크) */
+  const setBtn = $('#setBtn'), setPop = $('#setPop');
+  function applyTheme(t) {
+    if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    else delete document.documentElement.dataset.theme;
+    $$('[data-theme-set]', setPop).forEach(b => b.setAttribute('aria-checked', String(b.dataset.themeSet === (t || 'system'))));
+  }
+  applyTheme(store.get('kept-theme', 'system'));
+  const closeSet = focus => { setPop.hidden = true; setBtn.setAttribute('aria-expanded', 'false'); if (focus) setBtn.focus(); };
+  setBtn.addEventListener('click', () => {
+    const open = setPop.hidden;
+    setPop.hidden = !open; setBtn.setAttribute('aria-expanded', String(open));
+    if (open) $('[aria-checked="true"]', setPop).focus();
+  });
+  setPop.addEventListener('click', e => {
+    const b = e.target.closest('[data-theme-set]'); if (!b) return;
+    const t = b.dataset.themeSet;
+    if (t === 'system') store.del('kept-theme'); else store.set('kept-theme', t);
+    applyTheme(t);
+  });
+  document.addEventListener('pointerdown', e => { if (!setPop.hidden && !e.target.closest('.set')) closeSet(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !setPop.hidden) { e.stopImmediatePropagation(); closeSet(true); } }, true);
+
+  // 키포인트 블록만 다시 그리고 포커스를 옮긴다
+  function renderKp(r, focusSel) {
+    const blk = $('[data-blk="kp"]', detail); if (!blk || !r) return;
+    blk.innerHTML = kpHTML(r);
+    const f = focusSel && $(focusSel, blk); if (f) f.focus({ preventScroll: false });
+  }
+  // 내 키포인트 추가
+  document.addEventListener('submit', e => {
+    const f = e.target.closest('[data-kpform]'); if (!f) return;
+    e.preventDefault();
+    const r = byId(state.openId); if (!r) return;
+    const el = f.elements;
+    const t = el.t ? window.parseClock(el.t.value) : null;
+    const h = el.h.value.trim(), b = el.b.value.trim();
+    if (Number.isNaN(t)) { toast('시각은 1:23처럼 분:초로 적어 주세요.'); return el.t.focus(); }
+    if (t != null && r.dur && t > r.dur) { toast(`영상 길이(${fmtDur(r.dur)})보다 뒤 시각이에요.`); return el.t.focus(); }
+    if (!h) { toast('제목을 적어 주세요.'); return el.h.focus(); }
+    const prev = (r.mine || []).slice();
+    r.mine = [...prev, [t, h, b]];
+    state.kpAdd = false; state.kpOpen = true; store.set('kept-kp-open', true);
+    renderKp(r, '[data-act="kpAdd"]');
+    S.update(r, ['mine']).then(() => toast('키포인트를 추가했어요.')).catch(err => { r.mine = prev; renderKp(r); fail(err, '키포인트를 저장'); });
   });
 
   // 메모 자동 저장
@@ -915,6 +1290,8 @@
     if (e.key === 'Escape') {
       if (state.confirm) { state.confirm = null; return refreshDetail(); }
       if (state.editing) { state.editing = false; return refreshDetail(); }
+      if (atHome() && colorMode && detail.hidden) { colorMode = false; colorFor = null; renderHome(); return; }
+      if (state.kpAdd && !detail.hidden) { state.kpAdd = false; return renderKp(byId(state.openId), '[data-act="kpAdd"]'); }
       if (!detail.hidden) return closeDetail();
       if (!add.hidden) { closeAdd(); return $('#addBtn').focus(); }
       if (!$('#fpanel').hidden) { closeFilters(); return $('#fbtn').focus(); }
@@ -1016,9 +1393,7 @@
       ? `내 보관함을 열지 못해서 예시 보관함을 보여 드려요. (${liveProblem})`
       : '예시 보관함을 구경하는 중이에요. 저장, 분석, 편집을 모두 해 볼 수 있고 바꾼 내용은 이 브라우저에만 남아요.';
     $('#modeBack').hidden = !!liveProblem || !AUTH_OK;
-    $('#footNote').textContent = live
-      ? '이 브라우저에 연결된 내 보관함이에요. 브라우저 기록을 지우면 다시 열 수 없으니 가끔 JSON으로 내보내 두세요.'
-      : '예시 기록으로 구경하는 중이에요.';
+    $('#footNote').textContent = live ? '' : '예시 기록으로 구경하는 중이에요.';
     $('#reset').hidden = live;
     $('#footDemo').hidden = !live;
   }
@@ -1053,10 +1428,10 @@
       return;
     }
     render({ flip: false });
-    // 첫 진입: 폴더가 한 번 선반에 꽂히는 장면 (유일한 자동 연출)
-    if (!reduce.matches && state.view === 'file') {
-      $$('.fd', stage).slice(0, 40).forEach((el, i) => el.animate([{ transform: 'translateY(-26px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, delay: 60 + i * 22, easing: EASE, fill: 'backwards' }));
-    }
+    showHome();
+    dataReady = true;
+    introFeed(S.records);
+    if (introGone) enterCabinet(); // 불러오는 동안 이미 첫 화면을 닫았다면 바로 서랍장
   }
   init();
 }
