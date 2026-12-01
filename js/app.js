@@ -925,7 +925,7 @@
     const one = (x, i) => {
       const cards = recent(x.list).map((r, k) => `<i style="--i:${k};--t:${TABS[(r.no + k) % TABS.length]}">${esc(r.title)}</i>`).join('');
       const tint = colorFor === x.id ? (colorDraft || defColor(x.id)) : drawerColor(x.id);
-      return `<button type="button" class="dw ${x.list.length ? '' : 'empty'} ${ajar.has(x.id) && x.list.length ? 'ajar' : ''} ${colorFor === x.id ? 'picking' : ''}" data-drawer="${esc(x.id)}" aria-label="${esc(x.name)} 서랍, ${colorMode ? '색 바꾸기' : `기록 ${x.list.length}건 열기`}">
+      return `<button type="button" class="dw ${x.list.length ? '' : 'is-empty'} ${ajar.has(x.id) && x.list.length ? 'ajar' : ''} ${colorFor === x.id ? 'picking' : ''}" data-drawer="${esc(x.id)}" aria-label="${esc(x.name)} 서랍, ${colorMode ? '색 바꾸기' : `기록 ${x.list.length}건 열기`}">
         <span class="dw-slot"></span><span class="dw-cards" aria-hidden="true">${cards}</span>
         <span class="dw-front" style="${woodOf(i)}"><span class="dw-label"><span class="dw-card" style="--t:${tint}"><span class="tab"></span><span class="tx"><b>${esc(x.name)}</b><small>${pad4(x.list.length)}</small></span></span></span><span class="dw-pull"></span></span>
       </button>`;
@@ -939,7 +939,7 @@
     homeEl.innerHTML = `<div class="home-in">
       <div class="home-top">${titleHTML()}
         <button type="button" class="color-tog" data-act="colorMode" aria-pressed="${colorMode}"><span class="color-dots" aria-hidden="true"><i></i><i></i><i></i></span>${colorMode ? 'DONE' : 'COLOR'}</button></div>
-      <div class="cab ${colorMode ? 'tinting' : ''}"><span class="plate" aria-hidden="true">KEPT</span>
+      <div class="cab ${colorMode ? 'tinting' : ''}"><span class="cab-plate" aria-hidden="true">KEPT</span>
         <div class="cab-body"><div class="cab-grid">${d.map(one).join('')}${blank.repeat(pad)}</div></div>
         ${cur ? cpopHTML(cur) : ''}</div>
       <p class="home-cap" aria-label="기록 ${S.records.length}건, 컬렉션 ${S.collections.length}개">${colorMode ? '<span>SELECT A DRAWER</span>' : `<span>${pad4(S.records.length)}</span><i></i><span>${String(S.collections.length).padStart(2, '0')}</span>`}</p>
