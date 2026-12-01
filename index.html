@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KEPT</title>
+<!-- Wanted Sans. 불러오지 못하면 Gothic A1로 대체된다. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Gothic+A1:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<a class="skip" href="#stage">기록으로 바로 가기</a>
+
+<header class="bar">
+  <a class="brand" href="#" data-act="home" aria-label="KEPT 처음으로">KEPT</a>
+  <nav class="scope" aria-label="보관함 범위">
+    <button type="button" data-scope="all" aria-pressed="true">전체</button>
+    <button type="button" data-scope="bookmark" aria-pressed="false">북마크</button>
+    <button type="button" data-scope="archive" aria-pressed="false">아카이브</button>
+    <button type="button" data-scope="collections" aria-pressed="false">컬렉션</button>
+  </nav>
+  <div class="bar-r">
+    <button type="button" class="job" id="job" hidden><span class="pulse" aria-hidden="true"></span><span>분석 중 <b id="jobN">0</b></span></button>
+    <label class="search">
+      <span class="sr">기록 검색</span>
+      <input id="q" type="search" placeholder="제목, 요약, 태그, 메모 검색" autocomplete="off">
+      <kbd aria-hidden="true">/</kbd>
+    </label>
+    <button type="button" class="btn-ink" id="addBtn" aria-expanded="false" aria-controls="add">링크 추가</button>
+  </div>
+</header>
+
+<div class="modebar" id="modebar" hidden>
+  <span>예시 보관함을 둘러보는 중이에요. 저장, 분석, 편집을 모두 해 볼 수 있고 바꾼 내용은 이 브라우저에만 남아요.</span>
+  <button type="button" class="link" data-act="login" id="modeLogin" hidden>내 보관함 로그인</button>
+</div>
+
+<div class="tools">
+  <div class="views" role="tablist" aria-label="보기 방식">
+    <button type="button" role="tab" data-view="file" aria-selected="true">File</button>
+    <button type="button" role="tab" data-view="visual" aria-selected="false">Visual</button>
+    <button type="button" role="tab" data-view="gallery" aria-selected="false">Gallery</button>
+    <button type="button" role="tab" data-view="index" aria-selected="false">Index</button>
+  </div>
+  <div class="tools-r">
+    <button type="button" class="fbtn" id="fbtn" aria-expanded="false" aria-controls="fpanel">필터<span id="fN"></span></button>
+    <label class="sort"><span class="sr">정렬</span>
+      <select id="sort">
+        <option value="new">최신순</option>
+        <option value="old">오래된순</option>
+        <option value="title">제목순</option>
+      </select>
+    </label>
+    <span class="count" id="count" aria-live="polite"></span>
+  </div>
+</div>
+
+<div class="colrow" id="colrow" hidden></div>
+
+<div class="fpanel" id="fpanel" hidden>
+  <fieldset><legend>출처</legend><div class="opts" id="fPlat"></div></fieldset>
+  <fieldset><legend>분석 상태</legend><div class="opts" id="fStat"></div></fieldset>
+  <fieldset><legend>그 외</legend><div class="opts" id="fEtc"></div></fieldset>
+  <button type="button" class="link" id="fClear">필터 모두 지우기</button>
+</div>
+
+<div class="chips" id="chips"></div>
+
+<main id="stage" tabindex="-1"></main>
+
+<footer class="foot">
+  <span id="footNote"></span>
+  <span class="foot-r">
+    <button type="button" class="link" data-act="export">JSON으로 내보내기</button>
+    <button type="button" class="link" id="reset">예시 데이터로 되돌리기</button>
+    <button type="button" class="link" data-act="login" id="footLogin" hidden>로그인</button>
+    <button type="button" class="link" data-act="logout" id="logout" hidden>로그아웃</button>
+  </span>
+</footer>
+
+<section class="add" id="login" hidden aria-labelledby="loginTitle">
+  <form id="loginForm" novalidate>
+    <h2 id="loginTitle">내 보관함 로그인</h2>
+    <label class="fld"><span>이메일</span>
+      <input id="loginEmail" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com">
+    </label>
+    <p class="hint" id="loginHint" aria-live="polite"></p>
+    <div class="add-act">
+      <button type="submit" class="btn-ink">로그인 링크 받기</button>
+      <button type="button" class="btn-line" data-act="closeLogin">취소</button>
+    </div>
+  </form>
+</section>
+
+<section class="add" id="add" hidden aria-labelledby="addTitle">
+  <form id="addForm" novalidate>
+    <h2 id="addTitle">링크 추가</h2>
+    <label class="fld"><span>링크</span>
+      <input id="addUrl" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off">
+    </label>
+    <p class="hint" id="addHint" aria-live="polite"></p>
+    <div class="seg" role="radiogroup" aria-label="저장 방식">
+      <button type="button" role="radio" data-save="archive" aria-checked="true">AI 아카이브</button>
+      <button type="button" role="radio" data-save="bookmark" aria-checked="false">북마크</button>
+    </div>
+    <p class="hint" id="saveHint"></p>
+    <div class="add-act">
+      <button type="submit" class="btn-ink">보관하기</button>
+      <button type="button" class="btn-line" data-act="closeAdd">취소</button>
+    </div>
+    <div class="demo"><span>예시 링크로 해 보기</span><span id="demoLinks"></span></div>
+  </form>
+</section>
+
+<div class="detail" id="detail" hidden></div>
+<div class="vtip" id="vtip" hidden></div>
+<div class="peek" id="peek" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/data.js"></script>
+<script src="js/covers.js"></script>
+<script src="js/link.js"></script>
+<script src="js/store-demo.js"></script>
+<script src="js/store-live.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

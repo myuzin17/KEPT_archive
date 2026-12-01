@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/worker.js": { "maxDuration": 300 },
+    "api/contents.js": { "maxDuration": 30 },
+    "api/analyze.js": { "maxDuration": 15 }
+  },
+  "crons": [
+    { "path": "/api/worker", "schedule": "17 18 * * *" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+      ]
+    }
+  ]
+}
