@@ -181,6 +181,9 @@ window.createLiveStore = function (auth) {
     setName(n) { return S.setPref('cabinet_name', n); },
     colors() { return S.pref('drawer_colors') || {}; },
     setColor(id, hex) { const m = { ...S.colors() }; if (hex) m[id] = hex; else delete m[id]; return S.setPref('drawer_colors', m); },
+    // 기본 서랍(전체 기록, YouTube 등)에 붙인 내 이름. 컬렉션 서랍은 컬렉션 이름을 바로 바꾼다
+    drawerNames() { return S.pref('drawer_names') || {}; },
+    setDrawerName(id, n) { const m = { ...S.drawerNames() }; if (n) m[id] = n; else delete m[id]; return S.setPref('drawer_names', m); },
     async addCollection(name) {
       const c = check(await sb.from('collections').insert({ name, sort_order: S.collections.length }).select('id,name').single());
       S.collections.push(c); return c;

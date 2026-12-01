@@ -768,6 +768,8 @@
         case 'colorSave': return saveColor(colorDraft || drawerColor(colorFor));
         case 'colorCancel': return closeColor();
         case 'colorReset': return saveColor(null);
+        case 'dwRename': return startDw(act.dataset.id);
+        case 'dwAdd': return startDw('__new');
         case 'nameEdit': nameEditing = true; nameDraft = null; renderHome(); return focusName();
         case 'kpTog':
           state.kpOpen = !(state.kpOpen || state.kpAdd); state.kpAdd = false; store.set('kept-kp-open', state.kpOpen);
@@ -825,6 +827,7 @@
     const sv = t.closest('[data-save]'); if (sv) return setSave(sv.dataset.save);
 
     // 보기 전환, 범위, 필터
+    if (t.closest('[data-dwname]')) return; // 이름 입력칸을 누를 땐 서랍을 열지 않는다
     const dw = t.closest('[data-drawer]');
     if (dw) return pullDrawer(dw);
     const v = t.closest('[data-view]');
@@ -907,6 +910,9 @@
       ...S.collections.map(c => ({ id: 'col:' + c.id, name: c.name, list: by(r => r.cols.includes(c.id)), go: () => { state.scope = 'collections'; state.col = c.id; } }))
     ];
     if (S.collections.length) d.push({ id: 'col:__none', name: '미정리', list: by(r => !r.cols.length), go: () => { state.scope = 'collections'; state.col = '__none'; } });
+    // 기본 서랍은 내가 붙인 이름이 있으면 그걸 쓴다 (원래 이름은 def에 남겨 둔다)
+    const nm = S.drawerNames ? S.drawerNames() : {};
+    d.forEach(x => { x.coll = x.id.startsWith('col:') && x.id !== 'col:__none'; if (!x.coll) { x.def = x.name; if (nm[x.id]) x.name = nm[x.id]; } });
     return d;
   }
   // 서랍마다 다른 나뭇조각: 나뭇결 위치와 밝기를 번호로 정해 늘 같은 모양이 나온다
@@ -917,7 +923,12 @@
   };
   function renderHome() {
     const d = drawers();
-    const pad = (4 - d.length % 4) % 4; // 서랍장이 네모나게 차도록 빈 서랍을 채운다
+    // 서랍장이 네모나게 차도록 빈 서랍을 채운다. 첫 빈칸은 늘 「+ 새 서랍」이라 꽉 차면 한 줄을 더 낸다
+    const pad = (4 - d.length % 4) % 4 || 4;
+    // 서랍 이름을 고치는 중에 다시 그려도 입력하던 글자는 그대로 둔다
+    const dwIn = $('[data-dwname]', homeEl), dwTyping = dwIn && document.activeElement === dwIn;
+    if (dwIn && dwIn.dataset.dwname === dwEdit) dwDraft = dwIn.value;
+    const nameField = (id, val, label) => `<input class="dw-name-in" data-dwname="${esc(id)}" value="${esc(dwDraft ?? val)}" maxlength="20" autocomplete="off" spellcheck="false" aria-label="${label}">`;
     const recent = l => l.slice().sort((a, b) => b.date.localeCompare(a.date) || b.no - a.no).slice(0, 3);
     // 전체 서랍과 가장 많이 든 컬렉션 서랍은 살짝 열어 둔다
     const cols = d.filter(x => x.id.startsWith('col:') && x.id !== 'col:__none' && x.list.length).sort((a, b) => b.list.length - a.list.length);
@@ -925,12 +936,19 @@
     const one = (x, i) => {
       const cards = recent(x.list).map((r, k) => `<i style="--i:${k};--t:${TABS[(r.no + k) % TABS.length]}">${esc(r.title)}</i>`).join('');
       const tint = colorFor === x.id ? (colorDraft || defColor(x.id)) : drawerColor(x.id);
-      return `<button type="button" class="dw ${x.list.length ? '' : 'is-empty'} ${ajar.has(x.id) && x.list.length ? 'ajar' : ''} ${colorFor === x.id ? 'picking' : ''}" data-drawer="${esc(x.id)}" aria-label="${esc(x.name)} 서랍, ${colorMode ? '색 바꾸기' : `기록 ${x.list.length}건 열기`}">
+      const name = dwEdit === x.id ? nameField(x.id, x.name, `${x.name} 서랍 이름`)
+        : `<button type="button" class="dw-name" data-act="dwRename" data-id="${esc(x.id)}" title="이름 바꾸기" aria-label="${esc(x.name)} 서랍 이름 바꾸기">${esc(x.name)}</button>`;
+      // 서랍 앞판 전체는 여는 버튼, 그 위 라벨 글자는 이름 바꾸기 버튼
+      return `<div class="dw ${x.list.length ? '' : 'is-empty'} ${ajar.has(x.id) && x.list.length ? 'ajar' : ''} ${colorFor === x.id ? 'picking' : ''}" data-drawer="${esc(x.id)}">
         <span class="dw-slot"></span><span class="dw-cards" aria-hidden="true">${cards}</span>
-        <span class="dw-front" style="${woodOf(i)}"><span class="dw-label"><span class="dw-card" style="--t:${tint}"><span class="tab"></span><span class="tx"><b>${esc(x.name)}</b><small>${pad4(x.list.length)}</small></span></span></span><span class="dw-pull"></span></span>
-      </button>`;
+        <span class="dw-front" style="${woodOf(i)}"><button type="button" class="dw-hit" aria-label="${esc(x.name)} 서랍, ${colorMode ? '색 바꾸기' : `기록 ${x.list.length}건 열기`}"></button><span class="dw-label"><span class="dw-card" style="--t:${tint}"><span class="tab"></span><span class="tx">${name}<small>${pad4(x.list.length)}</small></span></span></span><span class="dw-pull"></span></span>
+      </div>`;
     };
-    const blank = `<span class="dw blank" aria-hidden="true"><span class="dw-slot"></span><span class="dw-front"><span class="dw-label"><span class="dw-card"><span class="tab"></span></span></span><span class="dw-pull"></span></span></span>`;
+    const blankOne = `<span class="dw blank" aria-hidden="true"><span class="dw-slot"></span><span class="dw-front"><span class="dw-label"><span class="dw-card"><span class="tab"></span></span></span><span class="dw-pull"></span></span></span>`;
+    const addOne = `<div class="dw blank dw-new">
+        <span class="dw-slot"></span><span class="dw-front" style="${woodOf(d.length)}"><button type="button" class="dw-hit" data-act="dwAdd" aria-label="새 서랍 추가"></button><span class="dw-label"><span class="dw-card"><span class="tab"></span><span class="tx">${dwEdit === '__new' ? nameField('__new', '', '새 서랍 이름') : '<span class="dw-plus" aria-hidden="true">+ 새 서랍</span>'}</span></span></span><span class="dw-pull"></span></span>
+      </div>`;
+    const blank = addOne + blankOne.repeat(pad - 1);
     // 글 없이 서랍장 하나만. 아래에는 소장품 번호처럼 숫자 한 줄.
     // 이름을 고치는 중에 다시 그려도 입력하던 글자는 그대로 둔다
     const nameIn = $('[data-nameform] input', homeEl), typing = nameIn && document.activeElement === nameIn;
@@ -940,14 +958,76 @@
       <div class="home-top">${titleHTML()}
         <button type="button" class="color-tog" data-act="colorMode" aria-pressed="${colorMode}"><span class="color-dots" aria-hidden="true"><i></i><i></i><i></i></span>${colorMode ? 'DONE' : 'COLOR'}</button></div>
       <div class="cab ${colorMode ? 'tinting' : ''}"><span class="cab-plate" aria-hidden="true">KEPT</span>
-        <div class="cab-body"><div class="cab-grid">${d.map(one).join('')}${blank.repeat(pad)}</div></div>
+        <div class="cab-body"><div class="cab-grid">${d.map(one).join('')}${blank}</div></div>
         ${cur ? cpopHTML(cur) : ''}</div>
       <p class="home-cap" aria-label="기록 ${S.records.length}건, 컬렉션 ${S.collections.length}개">${colorMode ? '<span>SELECT A DRAWER</span>' : `<span>${pad4(S.records.length)}</span><i></i><span>${String(S.collections.length).padStart(2, '0')}</span>`}</p>
     </div>`;
     const el = typing && $('[data-nameform] input', homeEl);
     if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length); }
+    const di = $('[data-dwname]', homeEl);
+    if (di && dwTyping) { di.focus({ preventScroll: true }); di.setSelectionRange(di.value.length, di.value.length); }
     if (cur) placeCpop();
   }
+
+  /* 서랍 이름 바꾸기와 새 서랍: 라벨 글자를 누르면 그 자리에서 입력칸이 된다.
+     Enter나 바깥을 누르면 저장, Esc는 취소. 컬렉션 서랍은 컬렉션 이름이 바뀌고, 새 서랍은 새 컬렉션이 된다 */
+  let dwEdit = null, dwDraft = null, dwSaving = false;
+  function startDw(id) {
+    dwEdit = id; dwDraft = null; renderHome();
+    const i = $('[data-dwname]', homeEl); if (i) { i.focus({ preventScroll: true }); i.select(); }
+  }
+  function endDw(focusId) {
+    dwEdit = null; dwDraft = null; renderHome();
+    const b = focusId && (focusId === '__new' ? $('.dw.dw-new .dw-hit', homeEl) : $(`.dw-name[data-id="${CSS.escape(focusId)}"]`, homeEl));
+    if (b) b.focus({ preventScroll: true });
+  }
+  async function commitDw(input) {
+    if (dwSaving || !input || input.dataset.dwname !== dwEdit) return;
+    const id = dwEdit, val = input.value.replace(/\s+/g, ' ').trim();
+    const x = drawers().find(y => y.id === id);
+    const taken = n => S.collections.some(c => c.name === n && 'col:' + c.id !== id);
+    try {
+      dwSaving = true;
+      if (id === '__new') {
+        if (!val) return endDw('__new');
+        if (taken(val)) { toast('같은 이름의 서랍이 이미 있어요.'); return input.focus(); }
+        const c = await S.addCollection(val);
+        dwEdit = null; dwDraft = null; render({ flip: false });
+        toast(`‘${val}’ 서랍을 만들었어요.`);
+        const b = $(`.dw-name[data-id="${CSS.escape('col:' + c.id)}"]`, homeEl); if (b) b.focus({ preventScroll: true });
+        const el = $(`.dw[data-drawer="${CSS.escape('col:' + c.id)}"]`, homeEl);
+        if (el && !reduce.matches) el.animate([{ transform: 'translateY(-8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: EASE });
+        return;
+      }
+      if (!x) return endDw();
+      if (x.coll) {
+        const c = S.collections.find(y => 'col:' + y.id === id);
+        if (!val || val === c.name) return endDw(id);
+        if (taken(val)) { toast('같은 이름의 서랍이 이미 있어요.'); return input.focus(); }
+        await S.renameCollection(c, val);
+        dwEdit = null; dwDraft = null; render({ flip: false });
+        toast('서랍 이름을 바꿨어요.');
+      } else {
+        const next = !val || val === x.def ? null : val; // 비우면 원래 이름으로
+        if ((S.drawerNames()[id] || null) === next) return endDw(id);
+        await S.setDrawerName(id, next);
+        dwEdit = null; dwDraft = null; renderHome();
+        toast(next ? '서랍 이름을 바꿨어요.' : `‘${x.def}’ 원래 이름으로 돌렸어요.`);
+      }
+      const b = $(`.dw-name[data-id="${CSS.escape(id)}"]`, homeEl); if (b) b.focus({ preventScroll: true });
+    } catch (err) { fail(err, '서랍 이름을 저장'); }
+    finally { dwSaving = false; }
+  }
+  homeEl.addEventListener('keydown', e => {
+    const i = e.target.closest('[data-dwname]'); if (!i) return;
+    if (e.key === 'Enter') { e.preventDefault(); commitDw(i); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); endDw(i.dataset.dwname); }
+  });
+  // 바깥을 누르면 저장 (Esc로 닫을 때는 이미 입력칸이 사라져 저장하지 않는다)
+  homeEl.addEventListener('focusout', e => {
+    const i = e.target.closest && e.target.closest('[data-dwname]'); if (!i) return;
+    setTimeout(() => { if (document.body.contains(i) && document.activeElement !== i) commitDw(i); }, 0);
+  });
 
   /* 서랍 색: COLOR를 누르고 서랍을 고르면 팔레트, 색 고르개, 색상 코드 입력칸이 열린다 */
   const SWATCHES = ['#c8463a', '#e39a4e', '#e8c25a', '#9dbb8f', '#5f8a6b', '#8fb6d3', '#3f6e8c', '#7a5c9e', '#d98fa6', '#a66c3b', '#5a3519', '#eaddb9'];
@@ -988,7 +1068,7 @@
     if (from !== 'hex') { const h = $('[data-chex]', pop); h.value = hex.slice(1).toUpperCase(); h.removeAttribute('aria-invalid'); }
   }
   function openColor(id) { colorFor = id; colorDraft = null; renderHome(); const s = $('[data-cpop] [aria-pressed="true"]', homeEl) || $('[data-chex]', homeEl); if (s) s.focus({ preventScroll: true }); }
-  function closeColor() { const id = colorFor; colorFor = null; colorDraft = null; renderHome(); const b = id && $(`.dw[data-drawer="${CSS.escape(id)}"]`, homeEl); if (b) b.focus({ preventScroll: true }); }
+  function closeColor() { const id = colorFor; colorFor = null; colorDraft = null; renderHome(); const b = id && $(`.dw[data-drawer="${CSS.escape(id)}"] .dw-hit`, homeEl); if (b) b.focus({ preventScroll: true }); }
   function saveColor(hex) {
     const id = colorFor, val = hex && hex !== defColor(id) ? hex : null;
     if ((S.colors()[id] || null) === val) return closeColor();
@@ -1128,7 +1208,7 @@
   function leaveHome() {
     if (!atHome()) return false;
     homeEl.hidden = true; document.body.classList.remove('at-home');
-    colorMode = false; colorFor = null; colorDraft = null;
+    colorMode = false; colorFor = null; colorDraft = null; dwEdit = null; dwDraft = null;
     homeEl.getAnimations({ subtree: true }).forEach(a => a.cancel());
     return true;
   }
