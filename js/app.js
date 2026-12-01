@@ -442,6 +442,7 @@
     return `<div class="top"><span class="acc-no">${acc(r)}</span><span class="lbl" style="margin:0">ORIGINAL RECORD</span></div>
       <div class="pv ${tall ? 'tall' : ''}" style="aspect-ratio:${c.ratio}">${coverImg(r)}${playable ? '<button type="button" class="play" data-act="play" aria-label="여기서 재생"></button>' : isVideo(r) ? '<span class="play" aria-hidden="true"></span><span class="bar2"><i style="width:0"></i></span>' : ''}</div>
       <div class="orig"><span class="u">${esc(r.url)}</span>${link}</div>
+      <div class="cover-act"><button type="button" class="btn-text" data-act="coverPick">${c.custom ? '표지 바꾸기' : '표지 이미지 올리기'}</button>${c.custom ? `<button type="button" class="btn-text" data-act="coverClear">${r.thumbnail_url ? '원래 썸네일로' : '기본 표지로'}</button>` : ''}<span class="hint-s">캡처한 이미지를 붙여 넣거나(Ctrl+V) 여기로 끌어 놓아도 돼요</span></div>
       <div class="card">
         <div class="r"><span>TITLE / SOURCE</span><span>${esc(PLAT[r.platform].name)}${r.author ? ', ' + esc(r.author) : ''}${r.dur ? ', ' + fmtDur(r.dur) : ''}</span></div>
         <div class="r"><span>DATE COLLECTED</span><span class="mono" style="font-size:13px">${fmtDate(r.date)}</span></div>
@@ -703,6 +704,8 @@
           pv.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(r.videoId)}?autoplay=1&rel=0" title="${esc(r.title)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>`;
           return;
         }
+        case 'coverPick': $('#coverFile').click(); return;
+        case 'coverClear': S.clearCover(r).then(() => { patch(r); toast('표지를 원래대로 돌렸어요.'); }).catch(err => fail(err, '표지를 되돌리')); return;
         case 'toDemo': store.set('kept-mode', 'demo'); location.reload(); return;
         case 'toLive': store.del('kept-mode'); location.reload(); return;
         case 'export': return exportJson();
@@ -947,6 +950,53 @@
     }, 150);
   });
   function setBarH() { document.documentElement.style.setProperty('--barH', $('.bar').offsetHeight + 'px'); }
+
+  /* ── 표지 이미지 올리기 ───────────────── */
+  // 큰 사진도 가로세로 1280px 안으로 줄여 올린다
+  async function shrink(file) {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    bmp.close && bmp.close();
+    let blob = await new Promise(ok => cv.toBlob(ok, 'image/webp', 0.86));
+    if (!blob || blob.type !== 'image/webp') blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.86));
+    return { blob, ratio: Math.round(w / h * 1000) / 1000 };
+  }
+  let coverBusy = false;
+  async function useCover(file) {
+    const r = byId(state.openId);
+    if (!r || coverBusy) return;
+    if (!file || !/^image\//.test(file.type)) { toast('이미지 파일만 표지로 쓸 수 있어요.'); return; }
+    if (file.size > 20 * 1024 * 1024) { toast('20MB보다 작은 이미지를 골라 주세요.'); return; }
+    coverBusy = true;
+    const btn = $('[data-act="coverPick"]', detail); if (btn) btn.textContent = '올리는 중…';
+    try {
+      const { blob, ratio } = await shrink(file);
+      await S.setCover(r, blob, ratio);
+      patch(r);
+      toast('표지를 바꿨어요.');
+    } catch (err) { fail(err, '표지를 올리'); refreshDetail(); }
+    finally { coverBusy = false; }
+  }
+  const coverFile = document.createElement('input');
+  coverFile.type = 'file'; coverFile.accept = 'image/*'; coverFile.id = 'coverFile'; coverFile.hidden = true;
+  document.body.appendChild(coverFile);
+  coverFile.addEventListener('change', () => { const f = coverFile.files[0]; coverFile.value = ''; if (f) useCover(f); });
+  document.addEventListener('paste', e => {
+    if (detail.hidden || e.target.closest('input, textarea, [contenteditable=true]')) return;
+    const item = [...(e.clipboardData ? e.clipboardData.items : [])].find(it => it.kind === 'file' && it.type.startsWith('image/'));
+    if (item) { e.preventDefault(); useCover(item.getAsFile()); }
+  });
+  detail.addEventListener('dragover', e => { if (e.target.closest('.pg-l')) { e.preventDefault(); $('.pv', detail)?.classList.add('drop'); } });
+  detail.addEventListener('dragleave', e => { if (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest('.pg-l')) $('.pv', detail)?.classList.remove('drop'); });
+  detail.addEventListener('drop', e => {
+    if (!e.target.closest('.pg-l')) return;
+    e.preventDefault(); $('.pv', detail)?.classList.remove('drop');
+    const f = [...e.dataTransfer.files].find(x => x.type.startsWith('image/'));
+    if (f) useCover(f);
+  });
 
   /* ── 내보내기, 모드 ─────────────────── */
   function exportJson() {

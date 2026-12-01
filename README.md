@@ -15,7 +15,7 @@ KEPT는 유튜브, 인스타그램, 웹 링크를 붙여 넣으면 바로 보관
 
 ### 1. Supabase
 1. [supabase.com](https://supabase.com)에서 새 프로젝트를 만든다.
-2. **SQL Editor**에 `schema.sql` 내용을 통째로 붙여 넣고 Run.
+2. **SQL Editor**에 `schema.sql` 내용을 통째로 붙여 넣고 Run. (예전 schema.sql을 이미 실행했다면 `migrations/002_covers.sql`만 실행)
 3. **Authentication → Sign In / Providers**: *Allow new users to sign up*과 *Allow anonymous sign-ins*를 켠다. 이메일 로그인 링크는 쓰지 않으므로 URL 설정은 필요 없다.
 4. **Project Settings → API Keys**에서 Project URL, anon(publishable) 키, service_role(secret) 키를 확인한다.
 
@@ -60,6 +60,14 @@ npm test   # 링크 정규화, HTML 본문 추출, Gemini 응답 검증, 내부�
 3. **결과 반영**: 완전 분석은 `COMPLETED`(ARCHIVED 도장), 일부만 분석하면 `PARTIAL`과 분석 범위, 실패하면 `FAILED`와 사유. 일시적 오류(한도 초과 등)는 최대 3번까지 간격을 두고 다시 시도한다.
 4. **보호 규칙**: 사용자가 직접 고친 제목, 요약, 태그는 재분석이 덮어쓰지 않는다. 재분석이 실패하면 기존 요약을 그대로 둔다. 화면은 분석 중인 기록만 4초마다 확인한다.
 5. **읽기와 편집**: 브라우저가 Supabase에 직접 한다. 행 단위 보안 때문에 각 브라우저(익명 사용자)는 자기 기록만 보고 바꾼다. Gemini 키와 service_role 키는 서버에만 있다.
+
+## 표지 이미지
+기록의 표지는 다음 순서로 정해진다.
+1. 직접 올린 이미지: 상세 화면의 **표지 이미지 올리기**, 캡처한 이미지 붙여 넣기(Ctrl+V), 왼쪽 면에 끌어 놓기
+2. 원본 썸네일: 유튜브 썸네일, 웹 페이지의 대표 이미지
+3. 기본 표지: 기록 번호로 만든 도형 그림
+
+올린 이미지는 1280px 안으로 줄여 Supabase Storage의 `covers` 버킷에 저장한다. 버킷은 공개라 이미지 주소를 아는 사람은 이미지를 볼 수 있다. 올리기와 지우기는 본인 폴더만 가능하다. **원래 썸네일로**를 누르면 올린 이미지를 지우고 원래 표지로 돌아간다.
 
 ## 플랫폼별 분석 범위
 

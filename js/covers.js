@@ -71,6 +71,8 @@
 
   const cache = new Map();
   window.coverFor = function (rec) {
+    const R = RATIO[rec.platform] || RATIO.web;
+    if (rec.cover_url) return { url: rec.cover_url, ratio: rec.cover_ratio || R[0] / R[1], custom: true };
     if (rec.thumbnail_url) return { url: rec.thumbnail_url, ratio: (RATIO[rec.platform] || RATIO.web)[0] / (RATIO[rec.platform] || RATIO.web)[1] };
     const key = rec.no + '|' + (rec.cols && rec.cols[0]) + '|' + rec.title;
     if (!cache.has(key)) cache.set(key, build(rec));

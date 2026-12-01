@@ -50,6 +50,13 @@ window.createDemoStore = function () {
       r.status = 'PENDING'; S.persist(); S.onChange(r, {});
       setTimeout(pump, 100);
     },
+    async setCover(r, blob, ratio) {
+      // 예시 보관함은 이미지를 이 브라우저에만 저장한다
+      const url = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(blob); });
+      Object.assign(r, { cover_url: url, cover_ratio: ratio });
+      S.persist();
+    },
+    async clearCover(r) { Object.assign(r, { cover_url: null, cover_ratio: null }); S.persist(); },
     async addCollection(name) { const c = { id: 'c' + Date.now().toString(36), name }; S.collections.push(c); S.persist(); return c; },
     async renameCollection(c, name) { c.name = name; S.persist(); },
     async deleteCollection(id) {
