@@ -456,7 +456,7 @@
   function anlHTML(r) {
     const ST = r.status;
     if (ST === 'NOT_REQUESTED') return `<div class="notice"><p>아직 분석하지 않은 북마크예요. 분석하면 요약, 핵심 내용, 태그를 만들어요. 번호와 메모, 컬렉션은 그대로 유지돼요.</p><button type="button" class="btn-ink" data-act="analyze">AI 분석하기</button></div>`;
-    if (ST === 'PENDING' || ST === 'PROCESSING') return `<p class="lbl">ABSTRACT</p><div class="sk" aria-label="요약을 만드는 중"><i></i><i></i><i></i></div><p class="one" style="font-size:13px">요약을 만들고 있어요. 다른 기록을 봐도 분석은 계속돼요.</p>`;
+    if (ST === 'PENDING' || ST === 'PROCESSING') return `<p class="lbl">ABSTRACT</p><div class="sk" aria-label="요약을 만드는 중"><i></i><i></i><i></i></div><p class="one" style="font-size:13px">${ST === 'PENDING' && r.error ? esc(r.error) + ' 창을 닫아도 다음에 열 때 이어서 해요.' : '요약을 만들고 있어요. 다른 기록을 봐도 분석은 계속돼요.'}</p>`;
     if (ST === 'FAILED') return `<div class="notice fail"><p><b>분석하지 못했어요.</b> ${esc(r.error || '원본에 접근하지 못했어요.')}</p><button type="button" class="btn-line" data-act="analyze">다시 시도</button></div>`;
     const ed = state.editing;
     return `${r.error ? `<div class="notice fail" style="margin-bottom:18px"><p>${esc(r.error)}</p></div>` : ''}<div class="sec" style="margin-top:0"><p class="lbl">ABSTRACT ${r.edited && r.edited.sum ? '<span class="edited">직접 고침</span>' : ''}</p>

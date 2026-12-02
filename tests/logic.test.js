@@ -152,3 +152,19 @@ test('자동 분류: 고른 서랍에 넣고, 없으면 새 서랍을 만든다'
   assert.deepEqual(await autoFile(db, content, { suggested_collections: [], new_collection: '새것' }, full), []);
   assert.equal(db.log.inserted.length, 0);
 });
+
+test('Gemini가 붐비면 간격을 늘려 가며 오래 다시 시도한다', async () => {
+  const { retryPlan, tooMany, MAX_BUSY_ATTEMPTS } = await import('../lib/retry.js');
+  const busy = { busy: true, message: 'x' };
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map(n => retryPlan(busy, n).delayMs / 1000), [30, 60, 120, 240, 480, 960, 1800]);
+  assert.match(retryPlan(busy, 3).message, /붐벼서 2분 뒤/);
+  assert.equal(retryPlan(busy, MAX_BUSY_ATTEMPTS).retry, false);
+  // 한도 초과가 끝까지 이어지면 오늘 사용량을 다 쓴 것
+  assert.match(retryPlan({ busy: true, quota: true, message: 'x' }, MAX_BUSY_ATTEMPTS).message, /내일 다시/);
+  // 일반 일시 오류는 세 번까지, 영구 오류는 바로 멈춘다
+  assert.equal(retryPlan({ transient: true, message: 'net' }, 2).retry, true);
+  assert.equal(retryPlan({ transient: true, message: 'net' }, 3).retry, false);
+  assert.equal(retryPlan({ permanent: true, message: 'key' }, 1).retry, false);
+  assert.equal(tooMany(MAX_BUSY_ATTEMPTS), false);
+  assert.equal(tooMany(MAX_BUSY_ATTEMPTS + 1), true);
+});
